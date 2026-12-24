@@ -6,7 +6,7 @@ nocheckpoint  L5-2   fail  completed
 # nostate: the job comes back, and every total starts again from zero.
 nostate       L5-2   fail  wrong_results
 final         L5-2   pass
-# slow: right, but the first crash comes before the first checkpoint.
-slow          L5-4   fail  restored_from_checkpoint
+# slow: every 20 s: a crash can cost that much, and more before the first one.
+slow          L5-4   fail  completed_checkpoints
 final         L5-4   pass
 final         unit   pass
