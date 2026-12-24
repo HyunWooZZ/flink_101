@@ -1,0 +1,13 @@
+# variant       quest  want
+# starter: passes every copy on.
+starter         L4-2   fail
+# forever: right, and remembers every event for good.
+forever         L4-2   fail
+final           L4-2   pass
+# starter: reports every match.
+starter         L4-4   fail
+# startfirst: an end that arrives before its start is lost.
+startfirst      L4-4   fail
+final           L4-4   pass
+starter         unit   fail
+final           unit   pass

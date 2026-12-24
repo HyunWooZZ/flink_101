@@ -1,0 +1,8 @@
+# variant       quest  want
+# starter: every task counts its share of each player.
+starter         L1-2   fail
+# late-shuffle: keyed first, then spread out again before counting.
+late-shuffle    L1-2   fail
+final           L1-2   pass
+starter         unit   fail
+final           unit   pass

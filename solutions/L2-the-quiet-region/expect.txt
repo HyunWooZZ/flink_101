@@ -1,0 +1,13 @@
+# variant    quest  want
+# starter: windows by arrival.
+starter      L2-2   fail
+# nobound: event time, but no patience: late events are dropped.
+nobound      L2-2   fail
+final        L2-2   pass
+# noidle: right for L2-2, and stops when a partition goes quiet.
+noidle       L2-4   fail
+# longidle: waits 30 s for the quiet partition; the SLA allows 15.
+longidle     L2-4   fail
+final        L2-4   pass
+starter      unit   fail
+final        unit   pass
