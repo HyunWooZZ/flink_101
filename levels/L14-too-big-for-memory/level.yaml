@@ -76,9 +76,9 @@ quests:
         why: A small upload means nothing if no checkpoint is ever complete.
       - sli: checkpoint_mb
         op: "<="
-        target: 200
+        target: 500
         unit: MB
-        why: Uploading everything every ten seconds costs more than running the job.
+        why: Uploading a gigabyte every ten seconds costs more than running the job. Half of it leaves room for the moments in which RocksDB merges its files.
 
   - id: L14-3
     type: exploration
@@ -139,7 +139,7 @@ quests:
         why: A small upload means nothing if no checkpoint is ever complete.
       - sli: checkpoint_mb
         op: "<="
-        target: 200
+        target: 500
         unit: MB
         why: Checkpoints that upload everything are too slow to be recent.
       - sli: result_delay_seconds
