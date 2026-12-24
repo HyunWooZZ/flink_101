@@ -28,7 +28,7 @@ quests:
     title: Ten thousand profiles
     points: 30
     goal: |
-      Each player's profile is 64 kilobytes of match history, and ten thousand players come tonight. The
+      Each player's profile is 112 kilobytes of match history, and ten thousand players come tonight. The
       job keeps the profiles on the heap and dies before they are all there. Change its configuration,
       not its code: no restarts, and checkpoints that upload what changed and not everything.
     read: ["1. A TaskManager's memory", "2. State backends", "3. Incremental checkpoints"]
@@ -90,7 +90,7 @@ quests:
     title: Back in a minute
     points: 50
     goal: |
-      The profiles are all there, more than 600 megabytes of them, when a TaskManager crashes. The job
+      The profiles are all there, more than a gigabyte of them, when a TaskManager crashes. The job
       must be back with every one of them within a minute.
     read: ["3. Incremental checkpoints", "5. Coming back with a lot of state"]
     predict: ["L14-4 Prediction"]
@@ -126,7 +126,7 @@ quests:
         op: ">="
         target: 1
         unit: times
-        why: 600 megabytes of history cannot be computed again in a minute.
+        why: A gigabyte of history cannot be computed again in a minute.
       - sli: checkpoint_mb
         op: "<="
         target: 200

@@ -113,7 +113,12 @@ start_operator() {
     # Server-side: the CRDs are too big for the annotation that client-side
     # apply keeps.
     kubectl apply --server-side --force-conflicts -f "$ROOT/k8s/operator.yaml" >/dev/null
-    kubectl wait crd/flinkdeployments.flink.apache.org --for=condition=Established --timeout=60s >/dev/null
+    # kubectl wait fails on a CRD so new that it has no conditions yet.
+    local deadline=$((SECONDS + 60))
+    until k get flinkdeployments >/dev/null 2>&1; do
+      (( SECONDS < deadline )) || { echo "Kubernetes does not know FlinkDeployment after a minute" >&2; return 1; }
+      sleep 1
+    done
   fi
   k rollout status deployment/flink-kubernetes-operator --timeout=300s
   echo "The Flink Kubernetes Operator $OPERATOR_VERSION is ready (FlinkDeployment resources in namespace $NS)"

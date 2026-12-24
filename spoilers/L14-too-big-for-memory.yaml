@@ -4,13 +4,13 @@
 
 L14-1:
   review: |
-    About 300 MB of task heap are left of the 1,536. Metaspace, network buffers, and overhead take
+    About 300 MB of task heap are left of the 1,536, and 128 more that Flink's own objects share. Metaspace, network buffers, and overhead take
     their share, and 40% of Flink's memory is managed memory, which a HashMap backend does not use
     at all. RocksDB keeps its caches and write buffers there.
 
 L14-2:
   hints:
-    - "Count: ten thousand players, 64 KB each, two TaskManagers. Where could 320 MB per machine live, if not on the heap?"
+    - "Count: ten thousand players, 112 KB each, two TaskManagers. Where could 550 MB per machine live, if not on the heap?"
     - "On its disk. There is a state backend for that, and it is one line of configuration. https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/ops/state/state_backends/"
     - "Then look at what each checkpoint uploads. RocksDB's files never change once they are written, so a checkpoint could upload only the new ones. The option starts with execution.checkpointing."
     - "state.backend.type: rocksdb and execution.checkpointing.incremental: true."

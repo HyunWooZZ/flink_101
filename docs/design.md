@@ -60,6 +60,8 @@ game servers (quest) ─▶ Kafka ─▶ the learner's job (Flink on k3s) ─▶
 | A crash of an idle machine | the job sat on one TaskManager, and killing the other did nothing: wrong jobs passed, right ones failed | kill the TaskManager that runs most of the job, and spread slots over machines |
 | Wrong variants that fail for another reason | they failed, but not because of their mistake | `expect.txt` names the SLI to miss, and CI checks it |
 | A JobManager that is born again | after a crash, its checkpoint statistics start from zero | `quest` samples them every second and adds up the lives |
+| Two variants that look like one file | same size, checked out in the same second: Gradle played the variant before again, and CI judged the wrong code | copy variants by content and with new times |
+| Luck | Flink takes the first checkpoint at a random moment within the interval, so a long interval sometimes passed L5-4 | grade the number of checkpoints too |
 | Processing time in tests | when a test's input ends, windows by processing time do not fire | such a level (L13) has no unit test and is verified in the lab only |
 
 ## 6. Where it runs

@@ -37,7 +37,7 @@ Quests: 🟢 tutorial · 🔵 mission · 💀 boss fight · 🗺️ exploration 
 |---|---|---|---|---|
 | [L12 The Operator](levels/L12-the-operator.md) | 9, 10 | application clusters, upgrade modes, high availability | every release starts from nothing | the JobManager dies, then a release |
 | [L13 The Hot Player](levels/L13-the-hot-player.md) | 10 | backpressure, skew, pre-aggregation, unaligned checkpoints | one write per event, and three players send most of them | nine events in ten from three players, and a crash |
-| [L14 Too Big for Memory](levels/L14-too-big-for-memory.md) | 7, 10 | memory model, RocksDB and ForSt, incremental checkpoints | keeps 640 MB of state on 600 MB of heap | back within a minute with all of it |
+| [L14 Too Big for Memory](levels/L14-too-big-for-memory.md) | 7, 10 | memory model, RocksDB and ForSt, incremental checkpoints | keeps 1.1 GB of state on 870 MB of heap | back within a minute with all of it |
 | [L15 Three Times the Traffic](levels/L15-three-times-the-traffic.md) | 3, 10 | parallelism, key groups, the adaptive scheduler | nailed to two tasks | machines join while the job runs |
 
 ## Final raid

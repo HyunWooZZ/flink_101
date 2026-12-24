@@ -75,7 +75,10 @@ while read -r variant quest want reason <&3; do
   ran=$((ran + 1))
   git checkout -q -- "levels/$LEVEL"
   if [[ "$variant" != "starter" ]]; then
-    rsync -a --exclude setup.sh "$SOL_DIR/$variant/" "$LEVEL_DIR/"
+    # Without the solutions' own times: two variants of the same size, checked
+    # out in the same second, look like the same file to rsync and to Gradle,
+    # which then plays the variant before this one again.
+    rsync -a --checksum --no-times --exclude setup.sh "$SOL_DIR/$variant/" "$LEVEL_DIR/"
     if [[ -f "$SOL_DIR/$variant/setup.sh" ]]; then
       echo "::group::$variant / $quest setup.sh"
       bash -euo pipefail "$SOL_DIR/$variant/setup.sh" </dev/null
