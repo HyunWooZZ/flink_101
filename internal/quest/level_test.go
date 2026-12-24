@@ -324,3 +324,27 @@ func TestHealthAddsUpLives(t *testing.T) {
 		t.Errorf("got %+v", got)
 	}
 }
+
+func TestHealthNoticesAFreshStart(t *testing.T) {
+	cases := []struct {
+		name  string
+		lives [][]counts
+		want  int
+	}{
+		{"recovers and is released from a savepoint", [][]counts{{{completed: 3}}, {{}, {restored: 1}, {restored: 1, completed: 2}}, {{restored: 1}}}, 0},
+		{"begins from nothing, then restores its own checkpoint", [][]counts{{{completed: 3}}, {{}, {completed: 2}, {restarts: 1, restored: 1, completed: 2}}, {{restored: 1}}}, 1},
+		{"a stateless release", [][]counts{{{}}, {{}}}, 1},
+		{"one life only", [][]counts{{{}, {completed: 4}}}, 0},
+	}
+	for _, c := range cases {
+		h := newHealth()
+		for i, life := range c.lives {
+			for _, sample := range life {
+				h.observe(string(rune('a'+i)), sample)
+			}
+		}
+		if got := h.startedOver(); got != c.want {
+			t.Errorf("%s: started over %d times, want %d", c.name, got, c.want)
+		}
+	}
+}

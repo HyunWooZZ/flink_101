@@ -118,6 +118,8 @@ type health struct {
 	life            string  // the job, and since when this JobManager has it
 	before, now     counts  // earlier lives, and this one
 	state, uploaded []int64 // bytes of each completed checkpoint, in order
+	over            int     // earlier lives that started over
+	later, fresh    bool    // this life is not the first; it began from nothing
 	slowest         time.Duration
 	seen            map[string]bool // job and checkpoint ID
 }
@@ -134,10 +136,25 @@ func (h *health) total() counts {
 // observe takes one sample of a life's counters.
 func (h *health) observe(life string, c counts) {
 	if life != h.life || c.completed < h.now.completed || c.restored < h.now.restored {
-		h.before = h.total()
-		h.life, h.now = life, counts{}
+		h.before, h.over = h.total(), h.startedOver()
+		if h.life != "" {
+			h.later = true
+		}
+		h.life, h.now, h.fresh = life, counts{}, false
 	}
+	// A job that recovers says so before its first checkpoint.
+	h.fresh = h.fresh || (c.restored == 0 && c.completed > 0)
 	h.now = counts{max(h.now.restarts, c.restarts), c.restored, c.completed, max(h.now.failed, c.failed)}
+}
+
+// startedOver counts the lives after the first one that began from nothing,
+// although an earlier one had state to hand over. Restores do not tell: a
+// job that started over can still be restored later, from its own checkpoints.
+func (h *health) startedOver() int {
+	if h.later && (h.fresh || h.now.restored == 0) {
+		return h.over + 1
+	}
+	return h.over
 }
 
 func (p *play) currentJob() string {
@@ -687,7 +704,7 @@ func (p *play) sample(ctx context.Context) {
 // SLINames are what a run can be graded on.
 var SLINames = []string{
 	"completed", "missing_results", "wrong_results", "duplicate_results", "unexpected_results", "missing_columns",
-	"result_delay_seconds", "restored_from_checkpoint", "completed_checkpoints", "failed_checkpoints", "state_mb",
+	"result_delay_seconds", "restored_from_checkpoint", "started_over", "completed_checkpoints", "failed_checkpoints", "state_mb",
 	"checkpoint_mb", "checkpoint_seconds", "restarts", "mismatched_rows", "freshness_seconds",
 }
 
@@ -718,8 +735,8 @@ func (p *play) slis(rep referee.Report, completed float64) map[string]float64 {
 		n.restarts = max(n.restarts, n.restored)
 	}
 	state, upload := last(h.state)/mb, median(lastN(h.uploaded, 5))/mb
-	p.printf("   checkpoints: %d completed, %d failed · state %.2f MB · typical upload %.2f MB · slowest %s · job restarts %d · restored %d\n",
-		n.completed, n.failed, state, upload, h.slowest.Round(10*time.Millisecond), n.restarts, n.restored)
+	p.printf("   checkpoints: %d completed, %d failed · state %.2f MB · typical upload %.2f MB · slowest %s · job restarts %d · restored %d · started over %d\n",
+		n.completed, n.failed, state, upload, h.slowest.Round(10*time.Millisecond), n.restarts, n.restored, h.startedOver())
 	if svc != nil {
 		p.printf("   profile service: %d calls, %d failed, at most %d at once\n", svc.Calls.Load(), svc.Errors.Load(), svc.Peak.Load())
 	}
@@ -735,6 +752,7 @@ func (p *play) slis(rep referee.Report, completed float64) map[string]float64 {
 		"missing_columns":          float64(len(rep.NoColumns)),
 		"result_delay_seconds":     delay,
 		"restored_from_checkpoint": float64(n.restored),
+		"started_over":             float64(h.startedOver()),
 		"completed_checkpoints":    float64(n.completed),
 		"failed_checkpoints":       float64(n.failed),
 		"state_mb":                 state,

@@ -62,9 +62,9 @@ quests:
         target: 0
         unit: players
         why: The counts are for rewards.
-      - sli: restored_from_checkpoint
-        op: ">="
-        target: 1
+      - sli: started_over
+        op: "<="
+        target: 0
         unit: times
         why: A release that starts over reads every topic from the beginning, and one day that takes hours.
 
@@ -119,11 +119,11 @@ quests:
         target: 0
         unit: players
         why: A crash and a release, and not one event lost.
-      - sli: restored_from_checkpoint
-        op: ">="
-        target: 2
+      - sli: started_over
+        op: "<="
+        target: 0
         unit: times
-        why: Both the crash and the release must go on from saved state.
+        why: Neither the crash nor the release may throw away what the job knows.
 
   - id: L12-5
     type: quiz

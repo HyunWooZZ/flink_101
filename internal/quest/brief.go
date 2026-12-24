@@ -332,6 +332,7 @@ var plainSLOs = map[string]string{
 	"missing_columns":          "The results have every column their readers need",
 	"result_delay_seconds":     "Every result is out within {n} s of being due",
 	"restored_from_checkpoint": "The job went on from its saved state, {n}× or more",
+	"started_over":             "The job never begins from nothing again",
 	"completed_checkpoints":    "At least {n} checkpoints complete",
 	"failed_checkpoints":       "At most {n} checkpoints fail",
 	"state_mb":                 "The job's state stays under {n} MB",
