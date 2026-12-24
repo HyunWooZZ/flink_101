@@ -1,0 +1,144 @@
+id: L5
+act: 2
+title: Survive the Crash
+book: "Ch. 3 The Architecture of Apache Flink (checkpoints), Ch. 7 Stateful Operators"
+guide: docs/levels/L5-survive-the-crash.md
+notes: NOTES.md
+
+sla: |
+  Our promise to finance, who read studio.player_spend:
+  - Every player's purchases and total are exactly what they bought, also when a machine dies.
+  - A purchase shows up within 40 seconds, crashes included.
+  - A crash does not make us read the whole night again: the job goes on where it was.
+
+quests:
+  - id: L5-1
+    type: tutorial
+    title: Watch a checkpoint
+    points: 10
+    goal: |
+      Run the job, watch its checkpoints in the web UI, and find out what a checkpoint holds and
+      where it is kept. Commands are in the guide.
+    read: ["1. What a checkpoint is"]
+    predict: ["L5-1 Prediction"]
+    answer: ["L5-1 Observation"]
+
+  - id: L5-2
+    type: mission
+    title: One machine dies
+    points: 30
+    goal: |
+      The job adds up what every player spends. In the middle of the evening a TaskManager crashes.
+      Every total must still be right, and the job must go on from where it was instead of reading
+      everything again.
+    read: ["1. What a checkpoint is", "2. State that Flink knows about"]
+    predict: ["L5-2 Prediction"]
+    steps:
+      - id: a
+        title: Let the job come back after a crash, from a checkpoint
+        slos: [restored_from_checkpoint]
+      - id: b
+        title: Keep the totals where a checkpoint can see them
+        slos: [wrong_results]
+    run:
+      program: levels/L5-survive-the-crash/job
+      topic: {name: game.events, partitions: 4}
+      output: {name: studio.player_spend, partitions: 2}
+      parallelism: 2
+      events: 30000
+      rate: 500
+      seed: 52
+      players: 2000
+      timeout: 90s
+      drain_timeout: 90s
+      truth: player_spend
+      mode: upsert
+    chaos:
+      - at: 30s
+        action: kill_taskmanager
+    slos:
+      - sli: missing_results
+        op: "<="
+        target: 0
+        unit: players
+        why: Finance bills from these rows; a player without a row is a purchase nobody booked.
+      - sli: wrong_results
+        op: "<="
+        target: 0
+        unit: players
+        why: A total that lost its past, or counted it twice, is worse than no total.
+      - sli: restored_from_checkpoint
+        op: ">="
+        target: 1
+        unit: times
+        why: Reading everything again takes longer every day the job runs.
+
+  - id: L5-3
+    type: exploration
+    title: How often?
+    points: 20
+    goal: |
+      Run L5-2 with a checkpoint every second, every ten seconds, and every minute, and compare what
+      quest prints about the checkpoints and the slowest result. Write down when you would pick which.
+    read: ["3. The interval is a trade"]
+    answer: ["L5-3 Comparison"]
+
+  - id: L5-4
+    type: boss
+    title: Bad night
+    points: 50
+    goal: |
+      A TaskManager crashes 12 seconds into the evening, then the JobManager, then another
+      TaskManager. Every total must be right and at most 40 seconds late, and each time the job must
+      go on from a checkpoint.
+    read: ["4. When the JobManager dies"]
+    predict: ["L5-4 Prediction"]
+    answer: ["L5-4 Retrospective"]
+    run:
+      program: levels/L5-survive-the-crash/job
+      topic: {name: game.events, partitions: 4}
+      output: {name: studio.player_spend, partitions: 2}
+      parallelism: 2
+      events: 45000
+      rate: 500
+      seed: 54
+      players: 2000
+      timeout: 120s
+      drain_timeout: 120s
+      truth: player_spend
+      mode: upsert
+    chaos:
+      - at: 12s
+        action: kill_taskmanager
+      - at: 40s
+        action: kill_jobmanager
+      - at: 75s
+        action: kill_taskmanager
+    slos:
+      - sli: missing_results
+        op: "<="
+        target: 0
+        unit: players
+        why: Finance bills from these rows.
+      - sli: wrong_results
+        op: "<="
+        target: 0
+        unit: players
+        why: Three crashes, and still not one purchase lost or counted twice.
+      - sli: restored_from_checkpoint
+        op: ">="
+        target: 3
+        unit: times
+        why: Each of the three crashes must cost seconds, not the whole evening.
+      - sli: result_delay_seconds
+        op: "<="
+        target: 40
+        unit: s
+        why: The SLA promises a purchase within 40 seconds, crashes included.
+
+  - id: L5-5
+    type: quiz
+    title: Interview prep
+    points: 10
+    goal: Answer the three questions in NOTES.md in your own words, then compare with "Why this way? / Other options" in the guide.
+    answer: ["L5-5 Quiz 1", "L5-5 Quiz 2", "L5-5 Quiz 3"]

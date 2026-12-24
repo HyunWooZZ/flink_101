@@ -1,0 +1,127 @@
+# Plays levels against the real lab (k3s with Flink, Kafka, and RustFS) and
+# checks that starter code fails, wrong variants fail, and reference solutions
+# pass. Reference solutions live on the `solutions` branch so they stay out of
+# the learner's way.
+#
+# Only levels a change can affect are played (scripts/ci-levels.sh). To play
+# some by hand: gh workflow run levels.yml -f levels=L5,L6
+name: levels
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      levels:
+        description: "Levels to play, comma-separated (L5,L6), or 'all'"
+        default: all
+      quests:
+        description: "Only these quests' expectations, comma-separated (empty = all)"
+        default: ""
+
+concurrency:
+  group: levels-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      jobs: ${{ steps.pick.outputs.jobs }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Pick levels
+        id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT: ${{ inputs.levels }}
+          QUESTS: ${{ inputs.quests }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          # A commit message with [skip levels] plays none (drafts in bulk).
+          MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          if [ "$EVENT" = workflow_dispatch ]; then
+            levels=$(scripts/ci-levels.sh --list "$INPUT")
+          elif [[ "$MESSAGE" == *"[skip levels]"* ]]; then
+            levels='[]'
+          else
+            levels=$(scripts/ci-levels.sh "$BASE" HEAD)
+          fi
+          echo "jobs=$(scripts/ci-shards.sh "$QUESTS" <<<"$levels")" >> "$GITHUB_OUTPUT"
+          echo "### Levels to play: \`$levels\`" >> "$GITHUB_STEP_SUMMARY"
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Vet and test the tools
+        run: |
+          test -z "$(gofmt -l .)" || { gofmt -l .; echo "::error::run gofmt"; exit 1; }
+          go vet ./...
+          go test ./...
+      # Starter jobs must compile. Their unit tests may fail: that is the
+      # learner's work, and verify plays them with the reference solution.
+      - name: Build every job, test the shared Java code
+        run: ./gradlew --console=plain --continue assemble testClasses :java:studio:test :java:sqlrunner:test
+      - name: Lint shell scripts
+        run: shellcheck -S warning scripts/*.sh
+
+  verify:
+    needs: [test, plan]
+    if: needs.plan.outputs.jobs != '[]'
+    name: verify (${{ matrix.level }}${{ matrix.quests && format(' {0}', matrix.quests) || '' }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.jobs) }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Fetch reference solutions
+        run: |
+          git fetch --depth=1 origin solutions
+          git checkout FETCH_HEAD -- solutions
+          git reset -q solutions
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Build quest
+        run: go build -o bin/quest ./cmd/quest
+      - name: Start the lab
+        run: make up
+      - name: quest doctor
+        run: bin/quest doctor
+      - name: Verify ${{ matrix.level }}
+        run: scripts/verify-level.sh "${{ matrix.level }}" "${{ matrix.quests }}"
+      - name: Lab state on failure
+        if: failure()
+        run: |
+          kubectl get pods -A -o wide || true
+          free -m || true
+          kubectl -n flink get events --sort-by=.lastTimestamp | tail -40 || true
+          kubectl -n flink logs deployment/flink-jobmanager --tail=150 || true
+          kubectl -n flink logs -l app=flink,component=taskmanager --tail=80 --prefix || true
+          kubectl -n flink logs statefulset/kafka --tail=40 || true
+          kubectl -n flink get flinkdeployment -o yaml 2>/dev/null | tail -80 || true
+          kubectl -n flink logs deployment/flink-kubernetes-operator --tail=80 2>/dev/null || true
+          kubectl -n flink logs deployment/lakekeeper --tail=40 2>/dev/null || true

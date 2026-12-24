@@ -1,0 +1,302 @@
+package quest
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"flink101/internal/chaos"
+	"flink101/internal/truth"
+)
+
+func repoLevels(t *testing.T) (string, []*Level) {
+	t.Helper()
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	levels, err := LoadLevels(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(levels) == 0 {
+		t.Fatal("no levels found")
+	}
+	return root, levels
+}
+
+// TestLevelFiles checks every real level definition for mistakes that would
+// otherwise only show up when a learner (or CI) plays the level.
+func TestLevelFiles(t *testing.T) {
+	root, levels := repoLevels(t)
+	types := []string{"tutorial", "mission", "boss", "quiz", "exploration"}
+	seen := map[string]bool{}
+	for _, l := range levels {
+		t.Run(l.ID, func(t *testing.T) {
+			if l.ID == "" || l.Title == "" || l.Book == "" || l.Act == 0 {
+				t.Errorf("level needs id, act, title, and book")
+			}
+			if _, err := os.Stat(filepath.Join(root, l.Guide)); err != nil {
+				t.Errorf("guide %s: %v", l.Guide, err)
+			}
+			for _, c := range l.Needs {
+				if !slices.Contains(Components, c) {
+					t.Errorf("needs unknown component %q (known: %v)", c, Components)
+				}
+			}
+			sections, err := readNotes(l.NotesPath())
+			if err != nil {
+				t.Fatalf("notes: %v", err)
+			}
+			for _, q := range l.Quests {
+				if seen[q.ID] {
+					t.Errorf("duplicate quest id %s", q.ID)
+				}
+				seen[q.ID] = true
+				if !strings.HasPrefix(q.ID, l.ID+"-") {
+					t.Errorf("quest %s is not one of %s", q.ID, l.ID)
+				}
+				if !slices.Contains(types, q.Type) {
+					t.Errorf("%s: unknown type %q", q.ID, q.Type)
+				}
+				if q.Points <= 0 || q.Title == "" || q.Goal == "" {
+					t.Errorf("%s: needs points, title, and goal", q.ID)
+				}
+				for _, h := range slices.Concat(q.Predict, q.Answer) {
+					if _, ok := sections[h]; !ok {
+						t.Errorf("%s: NOTES.md has no section %q", q.ID, h)
+					}
+				}
+				graded := q.Type == "mission" || q.Type == "boss"
+				if graded && len(q.Hints) == 0 {
+					t.Errorf("%s: missions and boss fights need hints", q.ID)
+				}
+				if graded && q.Run == nil {
+					t.Errorf("%s: missions and boss fights need a run", q.ID)
+				}
+				if q.Type == "boss" && len(q.Chaos) == 0 {
+					t.Errorf("%s: a boss fight needs chaos", q.ID)
+				}
+				if !graded && len(q.Answer) == 0 {
+					t.Errorf("%s: a %s is graded by its notes, so it needs answer", q.ID, q.Type)
+				}
+				checkChaos(t, &q)
+				for _, s := range q.SLOs {
+					if !slices.Contains(SLINames, s.SLI) {
+						t.Errorf("%s: unknown SLI %q", q.ID, s.SLI)
+					}
+					if plainSLOs[s.SLI] == "" {
+						t.Errorf("%s: SLI %s has no plain words in brief.go", q.ID, s.SLI)
+					}
+					if s.Op != "<=" && s.Op != ">=" {
+						t.Errorf("%s: SLO %s has op %q, want <= or >=", q.ID, s.SLI, s.Op)
+					}
+					if s.Why == "" {
+						t.Errorf("%s: SLO %s needs a why", q.ID, s.SLI)
+					}
+				}
+				if q.Run != nil {
+					checkRun(t, root, l, &q)
+				}
+			}
+		})
+	}
+}
+
+func checkChaos(t *testing.T, q *Quest) {
+	for _, c := range q.Chaos {
+		if !slices.Contains(ChaosActions, c.Action) {
+			t.Errorf("%s: unknown chaos action %q", q.ID, c.Action)
+		}
+		if q.Run == nil {
+			t.Errorf("%s: chaos needs a run", q.ID)
+			return
+		}
+		switch c.Action {
+		case "set_dials":
+			b, _ := json.Marshal(c.Dials)
+			board, _ := chaos.NewBoard(chaos.Dials{SchemaVersion: 1})
+			if len(c.Dials) == 0 {
+				t.Errorf("%s: set_dials needs dials", q.ID)
+			} else if _, err := board.Patch(b); err != nil {
+				t.Errorf("%s: set_dials %s: %v", q.ID, b, err)
+			}
+		case "upgrade_job":
+			if q.Run.Upgrade == "" {
+				t.Errorf("%s: upgrade_job needs the run's upgrade", q.ID)
+			}
+		case "publish_rule":
+			if q.Run.Rules == nil || c.MinAmount <= 0 || c.Lead.Duration <= 0 {
+				t.Errorf("%s: publish_rule needs the run's rules, min_amount, and lead", q.ID)
+			}
+		case "upgrade_players":
+			if q.Run.Profiles == "" || c.Lead.Duration <= 0 {
+				t.Errorf("%s: upgrade_players needs the run's profiles and lead", q.ID)
+			}
+		case "set_service":
+			if q.Run.Service == nil {
+				t.Errorf("%s: set_service needs the run's service", q.ID)
+			}
+		case "scale_taskmanagers":
+			if c.Count < 1 || c.Count > 4 {
+				t.Errorf("%s: %d TaskManagers do not fit the lab", q.ID, c.Count)
+			}
+		case "upgrade_deployment", "kill_app_jobmanager":
+			if q.Run.Kind != "operator" {
+				t.Errorf("%s: %s needs an operator run", q.ID, c.Action)
+			}
+		}
+	}
+}
+
+func checkRun(t *testing.T, root string, l *Level, q *Quest) {
+	r := q.Run
+	exists := func(what, path string) {
+		if path == "" {
+			t.Errorf("%s: the run needs %s", q.ID, what)
+		} else if _, err := os.Stat(filepath.Join(root, path)); err != nil {
+			t.Errorf("%s: %s: %v", q.ID, what, err)
+		}
+	}
+	if len(q.SLOs) == 0 {
+		t.Errorf("%s: a run without SLOs cannot fail", q.ID)
+	}
+	if r.Rate <= 0 || r.Timeout.Duration <= 0 || r.DrainTimeout.Duration <= 0 {
+		t.Errorf("%s: the run needs rate, timeout, and drain_timeout", q.ID)
+	}
+	if r.Config != "" {
+		if _, err := readConfig(root, r.Config); err != nil {
+			t.Errorf("%s: config: %v", q.ID, err)
+		}
+	}
+	switch r.Kind {
+	case "cdc":
+		exists("script", r.Script)
+		if !slices.Contains(l.Needs, "lakehouse") || r.Players <= 0 || r.Changes <= 0 || !strings.Contains(r.Table, ".") {
+			t.Errorf("%s: a cdc run needs players, changes, a table with a namespace, and lakehouse in needs", q.ID)
+		}
+		return
+	case "operator":
+		exists("deployment", r.Deployment)
+		if !slices.Contains(l.Needs, "operator") {
+			t.Errorf("%s: an operator run needs operator in needs", q.ID)
+		}
+	case "":
+	default:
+		t.Errorf("%s: unknown run kind %q", q.ID, r.Kind)
+	}
+	if r.Script == "" {
+		exists("program", r.Program)
+		if r.Program != "" {
+			exists("program's build file", filepath.Join(r.Program, "build.gradle.kts"))
+		}
+	} else {
+		exists("script", r.Script)
+	}
+	if r.Upgrade != "" {
+		exists("upgrade", r.Upgrade)
+	}
+	if r.Topic.Name == "" || r.Topic.Partitions <= 0 || r.Output.Name == "" || r.Output.Partitions <= 0 || r.Events <= 0 {
+		t.Errorf("%s: the run needs events, and topic and output with partitions", q.ID)
+	}
+	if truth.Funcs[r.Truth] == nil {
+		t.Errorf("%s: unknown truth %q", q.ID, r.Truth)
+	}
+	if r.Mode != "upsert" && r.Mode != "append" {
+		t.Errorf("%s: mode is %q, want upsert or append", q.ID, r.Mode)
+	}
+	needs := map[string][]string{"windows": {"window", "grace"}, "leaderboard": {"window", "grace"}, "sessions": {"gap", "grace"},
+		"abandoned": {"limit", "grace"}, "matches": {"limit"}, "tier_purchases": {"grace"}}
+	have := map[string]Duration{"window": r.Window, "gap": r.Gap, "limit": r.Limit, "grace": r.Grace}
+	for _, n := range needs[r.Truth] {
+		if have[n].Duration <= 0 {
+			t.Errorf("%s: truth %s needs %s", q.ID, r.Truth, n)
+		}
+	}
+	if r.Truth == "flagged" && r.Rules == nil || r.Truth == "tier_purchases" && r.Profiles == "" || r.Truth == "enriched" && r.Service == nil {
+		t.Errorf("%s: truth %s needs rules, profiles, or service", q.ID, r.Truth)
+	}
+	if n := time90(r); n > r.Timeout.Seconds() {
+		t.Errorf("%s: the traffic takes %.0f s, more than its timeout leaves room for", q.ID, n)
+	}
+	for _, c := range q.Chaos {
+		if c.At.Seconds() > float64(r.Events)/r.Rate {
+			t.Errorf("%s: %s at %s comes after the traffic", q.ID, c.Action, c.At.Duration)
+		}
+	}
+}
+
+// time90 is how long the traffic takes, with some room.
+func time90(r *Run) float64 { return float64(r.Events) / r.Rate * 1.1 }
+
+// TestSpoilersStayOut checks that hints and reviews load from spoilers/, and
+// that they cannot slip back into level.yaml or name a quest that is gone.
+func TestSpoilersStayOut(t *testing.T) {
+	const level = "id: L9\nquests:\n  - id: L9-1\n    goal: Do it.\n"
+	cases := []struct{ name, level, spoilers, err string }{
+		{"in spoilers", level, "L9-1:\n  hints: [First.]\n  review: Done.\n", ""},
+		{"hints in level.yaml", level + "    hints: [First.]\n", "{}\n", "hints"},
+		{"unknown quest", level, "L9-7:\n  review: Done.\n", "L9-7"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			root := t.TempDir()
+			for path, text := range map[string]string{"levels/L9-x/level.yaml": c.level, "spoilers/L9-x.yaml": c.spoilers} {
+				p := filepath.Join(root, path)
+				if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			levels, err := LoadLevels(root)
+			if c.err != "" {
+				if err == nil || !strings.Contains(err.Error(), c.err) {
+					t.Fatalf("got error %v, want one about %q", err, c.err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if q := levels[0].Quests[0]; len(q.Hints) != 1 || q.Review != "Done." {
+				t.Errorf("hints %q and review %q did not load", q.Hints, q.Review)
+			}
+		})
+	}
+}
+
+func TestReadConfig(t *testing.T) {
+	root := t.TempDir()
+	write := func(s string) {
+		if err := os.WriteFile(filepath.Join(root, "f.yaml"), []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("# a comment\nstate.backend.type: rocksdb\nexecution.checkpointing.interval: 10s\nx: true\n")
+	got, err := readConfig(root, "f.yaml")
+	if err != nil || got["state.backend.type"] != "rocksdb" || got["x"] != "true" || len(got) != 3 {
+		t.Errorf("got %v, %v", got, err)
+	}
+	write("state:\n  backend: rocksdb\n")
+	if _, err := readConfig(root, "f.yaml"); err == nil {
+		t.Error("nested options are not flat option names")
+	}
+}
+
+// TestHealthAddsUpLives: a JobManager that restarts, or an upgrade, starts
+// the counters again.
+func TestHealthAddsUpLives(t *testing.T) {
+	h := newHealth()
+	h.observe("a", counts{completed: 3})
+	h.observe("a", counts{restarts: 1, restored: 1, completed: 5})
+	h.observe("a", counts{restored: 1, completed: 1}) // a new JobManager
+	h.observe("b", counts{restored: 1, completed: 2}) // an upgraded job
+	if got := h.total(); got != (counts{restarts: 1, restored: 3, completed: 8}) {
+		t.Errorf("got %+v", got)
+	}
+}

@@ -1,0 +1,5 @@
+# Levels CI plays in several jobs, because all their variants in one job
+# take too long. One line is one job: the level, then the quests whose
+# expectations (solutions/<level>/expect.txt) it plays. Every quest in a
+# listed level's expect.txt must be on one of its lines; verify-level.sh
+# fails otherwise. A level that is not listed is one job.

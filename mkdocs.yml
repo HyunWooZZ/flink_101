@@ -1,0 +1,39 @@
+site_name: Flink Quest
+site_description: Learn Apache Flink by keeping a game studio's streaming jobs right while machines die.
+site_url: https://hyunwoozz.github.io/flink_101/
+repo_url: https://github.com/HyunWooZZ/flink_101
+repo_name: HyunWooZZ/flink_101
+edit_uri: edit/main/docs/
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - content.code.copy
+    - search.highlight
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+
+# With --strict, a page missing from nav or a link to a missing heading fails.
+validation:
+  nav:
+  - Home: index.md
+  - How grading works: slo.md
+  - Level map: curriculum.md
+  - Design: design.md
+  - "Act 2: State":
+      - levels/L5-survive-the-crash.md
+  - 한국어:
+      - 레벨 맵: ko/curriculum.md
+      - 설계: ko/design.md

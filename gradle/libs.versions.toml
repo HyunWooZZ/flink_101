@@ -1,0 +1,24 @@
+[versions]
+# Flink follows the lab's image (k8s/flink.yaml). 2.2 is the newest line that
+# every connector of the course supports (Kafka, Iceberg, Flink CDC).
+flink = "2.2.2"
+flink-kafka = "5.1.0-2.2"
+jackson = "2.22.4"
+junit = "5.13.4"
+log4j = "2.25.3"
+
+[libraries]
+flink-streaming = { module = "org.apache.flink:flink-streaming-java", version.ref = "flink" }
+flink-clients = { module = "org.apache.flink:flink-clients", version.ref = "flink" }
+flink-table-bridge = { module = "org.apache.flink:flink-table-api-java-bridge", version.ref = "flink" }
+flink-table-planner = { module = "org.apache.flink:flink-table-planner-loader", version.ref = "flink" }
+flink-table-runtime = { module = "org.apache.flink:flink-table-runtime", version.ref = "flink" }
+flink-json = { module = "org.apache.flink:flink-json", version.ref = "flink" }
+flink-connector-base = { module = "org.apache.flink:flink-connector-base", version.ref = "flink" }
+flink-connector-kafka = { module = "org.apache.flink:flink-connector-kafka", version.ref = "flink-kafka" }
+jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version.ref = "jackson" }
+junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
+junit-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+log4j-slf4j = { module = "org.apache.logging.log4j:log4j-slf4j-impl", version.ref = "log4j" }
+log4j-core = { module = "org.apache.logging.log4j:log4j-core", version.ref = "log4j" }

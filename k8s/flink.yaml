@@ -1,0 +1,144 @@
+# The lab's Flink session cluster: one JobManager, and as many TaskManagers
+# as a quest asks for (2 slots each). quest submits jobs through the REST API.
+#
+#   Web UI and REST API: http://localhost:30881
+#   SQL client:          make flink-sql
+#
+# Checkpoints, savepoints, and the JobManager's recovery data go to RustFS,
+# the lab's object storage (bucket flink).
+#
+# Nothing here turns checkpointing on: that is the job's decision, and yours.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: flink
+---
+# High availability keeps the leader and the running jobs in ConfigMaps; the
+# application clusters of L12 also start their own TaskManager pods.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: flink
+rules:
+  - apiGroups: [""]
+    resources: [configmaps, pods, services]
+    verbs: ["*"]
+  - apiGroups: [apps]
+    resources: [deployments, deployments/finalizers]
+    verbs: ["*"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: flink
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: flink}
+subjects:
+  - {kind: ServiceAccount, name: flink}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: flink-config
+data:
+  # The image's entrypoint writes these into conf/config.yaml, one
+  # "key: value" per line.
+  FLINK_PROPERTIES: |
+    jobmanager.memory.process.size: 1200m
+    taskmanager.memory.process.size: 1536m
+    taskmanager.numberOfTaskSlots: 2
+    parallelism.default: 2
+    rest.address: flink-jobmanager
+    rest.bind-address: 0.0.0.0
+    blob.server.port: 6124
+    execution.checkpointing.dir: s3://flink/checkpoints
+    execution.checkpointing.savepoint-dir: s3://flink/savepoints
+    s3.endpoint: http://rustfs:9000
+    s3.path.style.access: true
+    s3.access-key: quest
+    s3.secret-key: questquest
+    table.local-time-zone: UTC
+    kubernetes.cluster-id: flink-quest
+    kubernetes.namespace: flink
+    high-availability.type: kubernetes
+    high-availability.storageDir: s3://flink/ha
+    high-availability.kubernetes.leader-election.lease-duration: 8s
+    high-availability.kubernetes.leader-election.renew-deadline: 5s
+    high-availability.kubernetes.leader-election.retry-period: 2s
+    heartbeat.interval: 3000
+    heartbeat.timeout: 15000
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: flink-jobmanager
+spec:
+  type: NodePort
+  selector: {app: flink, component: jobmanager}
+  ports:
+    - {name: rest, port: 8081, nodePort: 30881}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: flink-jobmanager
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: flink, component: jobmanager}
+  template:
+    metadata:
+      labels: {app: flink, component: jobmanager}
+    spec:
+      serviceAccountName: flink
+      enableServiceLinks: false
+      containers:
+        - name: flink
+          image: flink:2.2.2-scala_2.12-java21
+          # With high availability, TaskManagers find the JobManager by the
+          # address it writes down, so it must be the pod's own.
+          args: [jobmanager, $(POD_IP)]
+          env:
+            - name: POD_IP
+              valueFrom: {fieldRef: {fieldPath: status.podIP}}
+            # The S3 file system, for everything in RustFS.
+            - {name: ENABLE_BUILT_IN_PLUGINS, value: flink-s3-fs-hadoop-2.2.2.jar}
+            - name: FLINK_PROPERTIES
+              valueFrom: {configMapKeyRef: {name: flink-config, key: FLINK_PROPERTIES}}
+          ports:
+            - containerPort: 8081
+            - containerPort: 6123
+            - containerPort: 6124
+          readinessProbe:
+            httpGet: {path: /config, port: 8081}
+            periodSeconds: 2
+          resources:
+            requests: {memory: 1200Mi, cpu: 100m}
+            limits: {memory: 1300Mi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: flink-taskmanager
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: flink, component: taskmanager}
+  template:
+    metadata:
+      labels: {app: flink, component: taskmanager}
+    spec:
+      serviceAccountName: flink
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 5
+      containers:
+        - name: flink
+          image: flink:2.2.2-scala_2.12-java21
+          args: [taskmanager]
+          env:
+            - {name: ENABLE_BUILT_IN_PLUGINS, value: flink-s3-fs-hadoop-2.2.2.jar}
+            - name: FLINK_PROPERTIES
+              valueFrom: {configMapKeyRef: {name: flink-config, key: FLINK_PROPERTIES}}
+          resources:
+            requests: {memory: 1536Mi, cpu: 100m}
+            limits: {memory: 1700Mi}

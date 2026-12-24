@@ -1,0 +1,42 @@
+# Spoilers: the hints and reviews of every quest in this level.
+# `quest hint` opens one hint at a time; `quest show` prints the review once a
+# quest is passed.
+
+L5-1:
+  review: |
+    A checkpoint is one consistent picture of the whole job: how far every source has read, and
+    what every operator remembers at exactly that point. For this job that is a few offsets and
+    one small object per paying player, so it is tiny and takes milliseconds.
+
+L5-2:
+  hints:
+    - "The starter fails twice. First ask why the job does not come back at all: what does Flink do with a failed job that never took a checkpoint?"
+    - "Then ask what a checkpoint contains. It can only hold what you gave to Flink; a HashMap in a field is yours alone. https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/dev/datastream/fault-tolerance/state/"
+    - "Pseudocode: env.enableCheckpointing(interval) in main. In the function: a ValueState<Spend> field, created in open(OpenContext) with getRuntimeContext().getState(new ValueStateDescriptor<>(\"total\", Spend.class)); in processElement read value() (null for a new player), change it, update(), collect."
+  review: |
+    Checkpointing alone made it worse in a sneaky way: the job came back and read on from the
+    checkpoint's offsets, but the HashMap was empty, so every total started again from zero.
+    Offsets and totals belong together. Keyed state puts both into the same checkpoint. Flink
+    also scopes it to the current key, which is why there is no map any more.
+
+L5-4:
+  hints:
+    - "Look at the first crash. How old is your newest checkpoint after 12 seconds?"
+    - "The recovery time is: noticing the crash + getting a new TaskManager + restoring + reading again what came after the checkpoint. Which part does your job control?"
+    - "Checkpoint every few seconds. This state is small, so it costs almost nothing. The JobManager's own recovery is the cluster's job (high-availability in k8s/flink.yaml), and it finds the newest checkpoint there."
+  review: |
+    With a short interval, each crash replays only a few seconds. A TaskManager crash costs the
+    time to notice it and to register a new one. The JobManager crash stops the whole job until a
+    new leader reads the job and the pointer to its newest checkpoint from the high-availability
+    store. Without that store, the job would simply be gone.
+
+L5-5:
+  review: |
+    1. They see those 1,000 results twice: the job replays from the checkpoint and writes them
+       again. For totals per key the newest row still wins, so the end is right. For a list of
+       payments it would not be; that is L6.
+    2. Barriers flow with the records. An operator snapshots its state when the barrier has
+       arrived on all inputs, so the picture is consistent although every operator takes it at a
+       different moment. The upload happens in the background.
+    3. Flink owns checkpoints: it takes them for recovery and deletes old ones. You own
+       savepoints: you take them on purpose, for upgrades and moves, and you delete them.
