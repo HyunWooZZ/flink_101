@@ -1,0 +1,38 @@
+# Runs the guides' commands against a fresh lab (scripts/lab-smoke.sh).
+name: lab
+
+on:
+  push:
+    branches: [main]
+    paths: ["k8s/**", "docs/levels/**", "java/**", "scripts/lab-smoke.sh", "scripts/cluster.sh", ".github/workflows/lab.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Build quest and loggen
+        run: |
+          go build -o bin/quest ./cmd/quest
+          go build -o bin/loggen ./cmd/loggen
+      - run: make up
+      - run: bin/quest doctor
+      - run: scripts/lab-smoke.sh
+      - name: Lab state on failure
+        if: failure()
+        run: |
+          kubectl -n flink get pods -o wide || true
+          kubectl -n flink logs deployment/flink-jobmanager --tail=80 || true
