@@ -1,0 +1,150 @@
+id: L7
+act: 2
+title: Ship It
+book: "Ch. 7 Stateful Operators (evolving stateful applications), Ch. 10 Operating Flink (savepoints)"
+guide: docs/levels/L7-ship-it.md
+notes: NOTES.md
+
+sla: |
+  Our promise to the community team, who read studio.player_totals:
+  - A release loses nothing: every player's count goes on where the old version stopped.
+  - From the release on, rows also say when the player was last seen.
+  - A release is a pause of seconds, not an outage.
+
+quests:
+  - id: L7-1
+    type: tutorial
+    title: Stop, and go on
+    points: 10
+    goal: |
+      Stop the running version 1 with a savepoint by hand, look at what is in the bucket, and start
+      the same job from it again. Commands are in the guide.
+    read: ["1. Savepoints"]
+    predict: ["L7-1 Prediction"]
+    answer: ["L7-1 Observation"]
+
+  - id: L7-2
+    type: mission
+    title: The release
+    points: 30
+    goal: |
+      Version 2 adds last_seen to every row. In the middle of the evening, quest stops version 1 with a
+      savepoint and starts your version 2 from it. Every count must go on where it was. Version 1 is
+      in production already: you can read it, and not change it.
+    read: ["2. Who is who: operator IDs", "3. State that changes shape"]
+    predict: ["L7-2 Prediction"]
+    steps:
+      - id: a
+        title: Let Flink find the old state for your operators
+        slos: [restored_from_checkpoint]
+      - id: b
+        title: Let your state class read what the old one wrote
+        slos: [wrong_results]
+    run:
+      program: levels/L7-ship-it/v1
+      upgrade: levels/L7-ship-it/v2
+      topic: {name: game.events, partitions: 4}
+      output: {name: studio.player_totals, partitions: 2}
+      parallelism: 2
+      events: 40000
+      rate: 800
+      seed: 72
+      players: 2000
+      timeout: 90s
+      drain_timeout: 60s
+      truth: player_totals
+      mode: upsert
+    chaos:
+      - at: 25s
+        action: upgrade_job
+    slos:
+      - sli: missing_results
+        op: "<="
+        target: 0
+        unit: players
+        why: Every player who played gets a row.
+      - sli: wrong_results
+        op: "<="
+        target: 0
+        unit: players
+        why: A release that resets the counts resets the rewards.
+      - sli: missing_columns
+        op: "<="
+        target: 0
+        unit: columns
+        why: last_seen is the reason for the release.
+      - sli: restored_from_checkpoint
+        op: ">="
+        target: 1
+        unit: times
+        why: Version 2 must start from the savepoint, not from the beginning of the topic.
+
+  - id: L7-3
+    type: exploration
+    title: What can change?
+    points: 20
+    goal: |
+      Try four changes to version 2, one at a time, and write down which of them can start from version
+      1's savepoint: a new operator, a new key, a removed field, and another parallelism.
+    read: ["2. Who is who: operator IDs", "3. State that changes shape", "4. Changes that a savepoint does not survive"]
+    answer: ["L7-3 Comparison"]
+
+  - id: L7-4
+    type: boss
+    title: Release night
+    points: 50
+    goal: |
+      A TaskManager crashes, the release goes out right after it, and another TaskManager crashes under
+      the new version. Every count must be right, and no row more than 45 seconds late.
+    read: ["1. Savepoints", "3. State that changes shape"]
+    predict: ["L7-4 Prediction"]
+    answer: ["L7-4 Retrospective"]
+    run:
+      program: levels/L7-ship-it/v1
+      upgrade: levels/L7-ship-it/v2
+      topic: {name: game.events, partitions: 4}
+      output: {name: studio.player_totals, partitions: 2}
+      parallelism: 2
+      events: 72000
+      rate: 800
+      seed: 74
+      players: 2000
+      timeout: 120s
+      drain_timeout: 90s
+      truth: player_totals
+      mode: upsert
+    chaos:
+      - at: 15s
+        action: kill_taskmanager
+      - at: 40s
+        action: upgrade_job
+      - at: 65s
+        action: kill_taskmanager
+    slos:
+      - sli: missing_results
+        op: "<="
+        target: 0
+        unit: players
+        why: Every player who played gets a row.
+      - sli: wrong_results
+        op: "<="
+        target: 0
+        unit: players
+        why: Two crashes and a release, and not one event lost or counted twice.
+      - sli: restored_from_checkpoint
+        op: ">="
+        target: 3
+        unit: times
+        why: Both crashes and the release must go on from saved state.
+      - sli: result_delay_seconds
+        op: "<="
+        target: 45
+        unit: s
+        why: A release is a pause of seconds.
+
+  - id: L7-5
+    type: quiz
+    title: Interview prep
+    points: 10
+    goal: Answer the three questions in NOTES.md in your own words, then compare with "Why this way? / Other options" in the guide.
+    answer: ["L7-5 Quiz 1", "L7-5 Quiz 2", "L7-5 Quiz 3"]

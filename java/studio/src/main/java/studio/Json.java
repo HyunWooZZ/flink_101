@@ -59,6 +59,12 @@ public final class Json {
         }
     }
 
+    /** Reads a rule of the fraud team. */
+    public static Rule rule(byte[] json) throws IOException {
+        JsonNode n = MAPPER.readTree(json);
+        return new Rule(n.get("rule_id").asText(), n.get("min_amount").asLong(), time(n.get("valid_from").asText()));
+    }
+
     /** Milliseconds since 1970 of an ISO-8601 timestamp. */
     public static long time(String iso) {
         return OffsetDateTime.parse(iso).toInstant().toEpochMilli();

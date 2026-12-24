@@ -3,3 +3,15 @@
 # expectations (solutions/<level>/expect.txt) it plays. Every quest in a
 # listed level's expect.txt must be on one of its lines; verify-level.sh
 # fails otherwise. A level that is not listed is one job.
+L2-the-quiet-region L2-2,unit
+L2-the-quiet-region L2-4
+L3-sessions-and-stragglers L3-2,unit
+L3-sessions-and-stragglers L3-4
+L4-twice-and-never L4-2,unit
+L4-twice-and-never L4-4
+L5-survive-the-crash L5-2,unit
+L5-survive-the-crash L5-4
+L6-one-receipt L6-2,unit
+L6-one-receipt L6-4
+L7-ship-it L7-2,unit
+L7-ship-it L7-4

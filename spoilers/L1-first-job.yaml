@@ -1,0 +1,31 @@
+# Spoilers: the hints and reviews of every quest in this level.
+# `quest hint` opens one hint at a time; `quest show` prints the review once a
+# quest is passed.
+
+L1-1:
+  review: |
+    Your code builds a graph; nothing runs until execute(). Flink puts operators that can pass
+    records by a method call into one chain, which the UI draws as one box, and runs every box as
+    many times as its parallelism. An arrow between boxes is a network connection, and its label
+    says how records are spread over the next tasks.
+
+L1-2:
+  hints:
+    - "Each task counts only what it sees. Follow ten events of one player through rebalance: how many of them does each task get?"
+    - "You need every event of a player in the same task, whichever that is. https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/dev/datastream/operators/overview/#keyby"
+    - "Pseudocode: events -> map to Count(player, 1) -> keyBy(player) -> reduce(add the two counts). A keyed reduce emits the new total after every record, and Flink keeps the total for you."
+  review: |
+    keyBy hashes the key and always sends equal keys to the same task, so one task sees all of a
+    player. It also gives the function keyed state: reduce keeps one running value per player
+    without a map of your own. From L5 on, that difference decides whether a crash loses the
+    counts. rebalance is right where any task can do the work, such as parsing.
+
+L1-4:
+  review: |
+    1. The topic's keys put a player into one partition, and one source task reads it. That holds
+       only until the first step that spreads records out again, or until someone changes the
+       topic's key. keyBy states what the count needs, and Flink's keyed state only works with it.
+    2. Four tasks read one partition each, and two are idle. For an event-time job (L2) idle
+       sources matter: they also hold time back unless the job says how to treat them.
+    3. A TaskManager is a process. It offers slots, each a fixed share of its memory. A slot runs
+       one parallel slice of the job: one task of each box, side by side.

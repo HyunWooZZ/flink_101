@@ -219,6 +219,14 @@ func (r *Runner) run(ctx context.Context, q *Quest) (bool, map[string]float64, e
 	}()
 	defer func() { stopSampling(); <-sampled }()
 
+	// Tasks that run have not necessarily read what is there already (the
+	// first rule, the profiles). Give them a moment before the game starts.
+	select {
+	case <-ctx.Done():
+		return false, nil, ctx.Err()
+	case <-time.After(3 * time.Second):
+	}
+
 	ledgerPath := filepath.Join(runDir, "ledger.csv")
 	completed := p.traffic(ctx, ledgerPath)
 	rows, err := ledger.Read(ledgerPath)

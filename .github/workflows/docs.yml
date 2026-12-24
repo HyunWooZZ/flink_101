@@ -1,5 +1,7 @@
 # Builds the guide site with MkDocs Material and publishes it to GitHub Pages
-# from main. Pull requests only build it, in strict mode, to catch broken links.
+# from main, once the repository variable PAGES is "on" and Pages is enabled in
+# the settings (source: GitHub Actions). Until then it only builds, in strict
+# mode, to catch broken links.
 #
 # Material for MkDocs reaches end of life in May 2027; its successor Zensical
 # reads the same mkdocs.yml. Switch once Zensical reaches a stable release.
@@ -34,13 +36,13 @@ jobs:
       - run: mkdocs build --strict
         env:
           NO_MKDOCS_2_WARNING: "1"
-      - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+      - if: vars.PAGES == 'on' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v5
         with:
           path: site
 
   deploy:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: vars.PAGES == 'on' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     environment:
