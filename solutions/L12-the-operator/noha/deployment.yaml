@@ -34,10 +34,12 @@ spec:
         - name: flink-main-container
           env:
             - {name: ENABLE_BUILT_IN_PLUGINS, value: flink-s3-fs-hadoop-2.2.2.jar}
+  # cpu is what a pod asks for and also the most it gets: with 0.2, a JVM
+  # needs minutes to start.
   jobManager:
-    resource: {memory: 1100m, cpu: 0.2}
+    resource: {memory: 1100m, cpu: 1}
   taskManager:
-    resource: {memory: 1536m, cpu: 0.3}
+    resource: {memory: 1536m, cpu: 1}
   job:
     jarURI: local:///opt/flink/usrlib/job.jar
     entryClass: job.PlayerTotals
