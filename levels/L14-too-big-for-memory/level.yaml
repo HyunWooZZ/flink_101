@@ -69,6 +69,11 @@ quests:
         target: 0
         unit: times
         why: A job that runs out of memory comes back, reads the same state, and runs out again.
+      - sli: completed_checkpoints
+        op: ">="
+        target: 4
+        unit: checkpoints
+        why: A small upload means nothing if no checkpoint is ever complete.
       - sli: checkpoint_mb
         op: "<="
         target: 200
@@ -127,6 +132,11 @@ quests:
         target: 1
         unit: times
         why: A gigabyte of history cannot be computed again in a minute.
+      - sli: completed_checkpoints
+        op: ">="
+        target: 4
+        unit: checkpoints
+        why: A small upload means nothing if no checkpoint is ever complete.
       - sli: checkpoint_mb
         op: "<="
         target: 200

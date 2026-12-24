@@ -87,6 +87,8 @@ For ForSt, set `state.backend.type: forst`. For HashMap, lower `HISTORY_BYTES` t
 
 **Who deletes the old files?** Flink keeps count of which checkpoints refer to which file. A lifecycle rule in the bucket that deletes "files older than a week" destroys the newest checkpoint, because its oldest files are the ones that never changed.
 
+**Why does the lab kill a TaskManager that runs out of heap?** A JVM can survive an `OutOfMemoryError`, but what was running at that moment may not: here, the client for object storage stayed broken, and every later checkpoint failed. `taskmanager.jvm-exit-on-oom: true` (in `k8s/flink.yaml`) ends the process, and Kubernetes starts a clean one.
+
 **OOMKilled without an exception?** Then native memory went over the container's limit. Give `taskmanager.memory.jvm-overhead` more room, and look at what else allocates outside the heap.
 
 **Or keep less?** Always the first question. A TTL, a smaller history, or a reference to an object in storage instead of the object itself.

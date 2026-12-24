@@ -48,6 +48,7 @@ data:
     taskmanager.numberOfTaskSlots: 2
     parallelism.default: 2
     taskmanager.load-balance.mode: SLOTS
+    taskmanager.jvm-exit-on-oom: true
     rest.address: flink-jobmanager
     rest.bind-address: 0.0.0.0
     blob.server.port: 6124
