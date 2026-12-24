@@ -21,6 +21,11 @@ curl -sSfL -o "$work/chart.tgz" \
     --set rbac.jobRole.create=false \
     --set rbac.jobRoleBinding.create=false \
     --set operatorPod.resources.requests.memory=384Mi \
-    --set operatorPod.resources.limits.memory=768Mi
+    --set operatorPod.resources.limits.memory=768Mi |
+    # The operator looks at its deployments every minute, and at one that is
+    # starting every ten seconds. A lab has only one, and somebody waiting.
+    sed -E -e 's/# (kubernetes.operator.reconcile.interval:) 60 s/\1 15 s/' \
+      -e 's/# (kubernetes.operator.observer.progress-check.interval:) 10 s/\1 5 s/' \
+      -e 's/# (kubernetes.operator.observer.rest-ready.delay:) 10 s/\1 5 s/'
 } >"$ROOT/k8s/operator.yaml"
 echo "wrote k8s/operator.yaml ($(grep -c '^kind:' "$ROOT/k8s/operator.yaml") resources)"

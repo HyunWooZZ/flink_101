@@ -19,6 +19,12 @@ spec:
     s3.path.style.access: "true"
     s3.access-key: quest
     s3.secret-key: questquest
+    # The lab notices a dead machine sooner than Flink does by default.
+    heartbeat.interval: "3000"
+    heartbeat.timeout: "15000"
+    high-availability.kubernetes.leader-election.lease-duration: 8s
+    high-availability.kubernetes.leader-election.renew-deadline: 5s
+    high-availability.kubernetes.leader-election.retry-period: 2s
     # TODO(L12-2): the job itself sets nothing about checkpoints. What does a
     # release need to find, and where? (The bucket is s3://flink.)
     # TODO(L12-4): what must outlive the JobManager, so that the next one knows

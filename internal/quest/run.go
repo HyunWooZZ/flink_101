@@ -115,7 +115,7 @@ type counts struct{ restarts, restored, completed, failed int }
 // counting again when it crashes or an upgrade replaces the job, so quest
 // samples it every second and adds the lives up.
 type health struct {
-	job             string
+	life            string  // the job, and since when this JobManager has it
 	before, now     counts  // earlier lives, and this one
 	state, uploaded []int64 // bytes of each completed checkpoint, in order
 	slowest         time.Duration
@@ -131,11 +131,11 @@ func (h *health) total() counts {
 	}
 }
 
-// observe takes one sample of job's counters.
-func (h *health) observe(job string, c counts) {
-	if job != h.job || c.completed < h.now.completed || c.restored < h.now.restored {
+// observe takes one sample of a life's counters.
+func (h *health) observe(life string, c counts) {
+	if life != h.life || c.completed < h.now.completed || c.restored < h.now.restored {
 		h.before = h.total()
-		h.job, h.now = job, counts{}
+		h.life, h.now = life, counts{}
 	}
 	h.now = counts{max(h.now.restarts, c.restarts), c.restored, c.completed, max(h.now.failed, c.failed)}
 }
@@ -662,10 +662,14 @@ func (p *play) sample(ctx context.Context) {
 		if err != nil {
 			continue
 		}
+		d, err := p.fl.Job(ctx, job)
+		if err != nil {
+			continue
+		}
 		restarts, _ := p.fl.Restarts(ctx, job)
 		p.mu.Lock()
 		h := &p.health
-		h.observe(job, counts{restarts, cp.Counts.Restored, cp.Counts.Completed, cp.Counts.Failed})
+		h.observe(fmt.Sprintf("%s@%d", job, d.StartTime), counts{restarts, cp.Counts.Restored, cp.Counts.Completed, cp.Counts.Failed})
 		for _, c := range slices.Backward(cp.History) { // oldest first
 			id := fmt.Sprintf("%s/%d", job, c.ID)
 			if c.Status != "COMPLETED" || c.IsSavepoint || h.seen[id] {
@@ -708,6 +712,11 @@ func (p *play) slis(rep referee.Report, completed float64) map[string]float64 {
 		p.printf("   slowest result: %s, %.1fs after it was due\n", rep.Worst, delay)
 	}
 	n := h.total()
+	if p.run.Upgrade == "" && p.run.Kind == "" {
+		// The metric lags, and stays behind when the machines that report
+		// it are the ones that die. Every restore is a restart as well.
+		n.restarts = max(n.restarts, n.restored)
+	}
 	state, upload := last(h.state)/mb, median(lastN(h.uploaded, 5))/mb
 	p.printf("   checkpoints: %d completed, %d failed · state %.2f MB · typical upload %.2f MB · slowest %s · job restarts %d · restored %d\n",
 		n.completed, n.failed, state, upload, h.slowest.Round(10*time.Millisecond), n.restarts, n.restored)

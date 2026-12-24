@@ -92,7 +92,7 @@ quests:
       rate: 300
       seed: 154
       timeout: 130s
-      drain_timeout: 60s
+      drain_timeout: 75s
       truth: player_events
       mode: upsert
     chaos:

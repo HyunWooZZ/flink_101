@@ -23650,12 +23650,12 @@ data:
     kubernetes.operator.default-configuration.flink-version.v1_19+.env.java.default-opts.all: --add-exports=java.base/sun.net.util=ALL-UNNAMED --add-exports=java.rmi/sun.rmi.registry=ALL-UNNAMED --add-exports=java.security.jgss/sun.security.krb5=ALL-UNNAMED --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.net=ALL-UNNAMED --add-opens=java.base/java.io=ALL-UNNAMED --add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/sun.nio.ch=ALL-UNNAMED --add-opens=java.base/java.lang.reflect=ALL-UNNAMED --add-opens=java.base/java.text=ALL-UNNAMED --add-opens=java.base/java.time=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.util.concurrent=ALL-UNNAMED --add-opens=java.base/java.util.concurrent.atomic=ALL-UNNAMED --add-opens=java.base/java.util.concurrent.locks=ALL-UNNAMED
     
     # Flink operator related configs
-    # kubernetes.operator.reconcile.interval: 60 s
+    kubernetes.operator.reconcile.interval: 15 s
     # kubernetes.operator.reconcile.parallelism: 5
     # kubernetes.operator.flink.client.cancel.timeout: 1 min
     # kubernetes.operator.resource.cleanup.timeout: 60 s
-    # kubernetes.operator.observer.rest-ready.delay: 10 s
-    # kubernetes.operator.observer.progress-check.interval: 10 s
+    kubernetes.operator.observer.rest-ready.delay: 5 s
+    kubernetes.operator.observer.progress-check.interval: 5 s
     # kubernetes.operator.observer.savepoint.trigger.grace-period: 10 s
     # kubernetes.operator.flink.client.timeout: 10 s
     # kubernetes.operator.deployment.rollback.enabled: false
