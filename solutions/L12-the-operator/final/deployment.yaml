@@ -19,6 +19,12 @@ spec:
     s3.path.style.access: "true"
     s3.access-key: quest
     s3.secret-key: questquest
+    # The lab notices a dead machine sooner than Flink does by default.
+    heartbeat.interval: "3000"
+    heartbeat.timeout: "15000"
+    high-availability.kubernetes.leader-election.lease-duration: 8s
+    high-availability.kubernetes.leader-election.renew-deadline: 5s
+    high-availability.kubernetes.leader-election.retry-period: 2s
     execution.checkpointing.interval: 5s
     execution.checkpointing.dir: s3://flink/player-totals/checkpoints
     execution.checkpointing.savepoint-dir: s3://flink/player-totals/savepoints
