@@ -67,7 +67,7 @@ quests:
         why: The readers count, and count on this topic being clean.
       - sli: state_mb
         op: "<="
-        target: 1.5
+        target: 0.7
         unit: MB
         why: State that grows with every event ends every job sooner or later.
 

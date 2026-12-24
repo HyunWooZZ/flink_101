@@ -1,0 +1,39 @@
+# Spoilers: the hints and reviews of every quest in this level.
+# `quest hint` opens one hint at a time; `quest show` prints the review once a
+# quest is passed.
+
+L13-1:
+  review: |
+    Look for the first box that is busy and not backpressured itself: everything before it waits
+    for it, everything after it waits for work. Then open its subtasks. With skew, one of them has
+    many times the records of the others, and the average looks harmless.
+
+L13-2:
+  hints:
+    - "More tasks do not split one player: a key has exactly one owner. What could you split, or save, instead?"
+    - "The store needs the total, not every step on the way. If a player's events of one second were one update, how many writes per second would be left?"
+    - "Pseudocode: ones -> keyBy(player) -> TumblingProcessingTimeWindows.of(1 s) -> reduce(add the counts) -> keyBy(player) -> Ledger. Counting is cheap even for a hot player; only the write is slow."
+    - "Any solution must keep the totals exact, write each player a few times per second at most, and let go of what it holds even when no more events come. A window or a timer by processing time does the last one; one by event time waits for a watermark that never comes."
+  review: |
+    The load was not too big, it was wasteful: 1,200 of 1,500 writes per second went to three rows.
+    Doing the cheap part (adding) before the expensive one (writing) removes the skew where it
+    hurts. The price is a second of delay, which nobody promised to avoid.
+
+L13-4:
+  hints:
+    - "If the counts are too low after the crash, ask where the held-back updates were. A field in a function is not state."
+    - "Windows are state, and so are keyed timers. A buffer of your own needs CheckpointedFunction, or keyed state."
+    - "If the counts are right and late: how many writes per second are left at 2,400 events per second, and how long is the backlog after the outage?"
+  review: |
+    Windows by processing time survive the crash with their contents and fire when their time has
+    come, late but complete. A plain buffer in front of the shuffle would be faster still, and
+    needs the care that the hints describe.
+
+L13-5:
+  review: |
+    1. The busy one. The idle one after it is starved: it would do more if it got more.
+    2. Add a small random number to the key, aggregate per salted key in several tasks, then
+       aggregate the parts per real key. It works for sums, counts, and maxima. It does not work when
+       a single task must see every event of a key, for example in order.
+    3. Everybody who waits for fresh results, and the other outputs of the same job. It also slows
+       down checkpoints, which makes the next crash more expensive.

@@ -1,0 +1,91 @@
+# L15 · Three Times the Traffic
+
+> 📖 Read first: *Stream Processing with Apache Flink*, chapter 3, "Scaling Stateful Operators", then Flink's [Elastic scaling](https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/deployment/elastic_scaling/)
+> 🎯 Quests: L15-1 🟢 · L15-2 🔵 · L15-3 🗺️ · L15-4 💀 · L15-5 🧠
+> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
+
+## The story
+
+The new season starts on Friday, and marketing expects "a bit more" traffic. The platform team has promised machines, and will add them when they see the load, which is always a little after the load is there. The scoring job was written for a small studio, and somebody has nailed it to the size it had then.
+
+This level restarts the lab's Flink with the **adaptive scheduler**.
+
+## Core ideas
+
+### 1. Capacity is arithmetic
+
+A task can be busy for one second per second. So:
+
+```
+tasks = events per second × seconds per event / how busy you allow a task to be
+```
+
+Leave room. After an outage the job must read faster than the events come in, or it never catches up. The metric `busyTimeMsPerSecond` tells how busy a task is, and `maxBusyTimeMsPerSecond` finds the one that will be too small first.
+
+### 2. The two numbers of parallelism
+
+**Parallelism** is how many tasks a step has now. **Maximum parallelism** is how many pieces its keyed state is cut into, the **key groups**. A task owns whole key groups. When the job is rescaled, key groups move, and nothing has to be sorted out key by key.
+
+```
+max parallelism 8:   [0 1 2 3 | 4 5 6 7]            2 tasks
+                     [0 1 | 2 3 | 4 5 | 6 7]        4 tasks
+                     never more than 8 tasks
+```
+
+The maximum belongs to the state. It cannot change without throwing the state away or rewriting it.
+
+### 3. The adaptive scheduler
+
+The default scheduler needs all the slots that the job asks for, or it does not start. The **adaptive scheduler** treats the parallelism as an upper bound: the job starts with the slots there are. When more come, it takes a checkpoint, and starts again from it with more tasks. When a machine is lost, it goes on smaller instead of waiting.
+
+It waits a little before it acts, so that ten machines that join one by one do not cause ten restarts (`...executing.resource-stabilization-timeout`, `...cooldown-after-rescaling`). In the lab these waits are seconds.
+
+### 4. Who decides
+
+| | Triggered by | The parallelism comes from |
+|---|---|---|
+| by hand | you | you: stop with a savepoint, start with another number |
+| REST API | a script of yours | `PUT /jobs/<id>/resource-requirements` |
+| reactive | machines that come or go | the slots there are |
+| the operator's autoscaler | metrics: busy time and backlog | computed for each step |
+
+## Quests
+
+`quest show` is the brief for each quest: the traffic, the steps, where the code is, and the SLOs. Below is only what a terminal shows badly: commands, longer reading, and tables.
+
+### 🟢 L15-1 How many tasks do you need?
+
+Run `quest check L15-2` with the starter code, and read how busy the scoring tasks are:
+
+```bash
+JOB=$(curl -s localhost:30881/jobs/overview | jq -r '.jobs[] | select(.state=="RUNNING") | .jid')
+for v in $(curl -s localhost:30881/jobs/$JOB | jq -r '.vertices[].id'); do
+  curl -s "localhost:30881/jobs/$JOB/vertices/$v/subtasks/metrics?get=busyTimeMsPerSecond" | jq -c .
+done
+```
+
+### 🗺️ L15-3 Who turns the knob?
+
+While a job runs, ask for other bounds, and watch what happens:
+
+```bash
+curl -s localhost:30881/jobs/$JOB/resource-requirements | jq . | tee /tmp/r.json
+# edit the bounds in /tmp/r.json, then:
+curl -s -X PUT -H 'content-type: application/json' -d @/tmp/r.json localhost:30881/jobs/$JOB/resource-requirements
+```
+
+## What changed since the book
+
+- Rescaling was "savepoint, stop, start with `-p`". The adaptive scheduler and the REST endpoint do it in one step.
+- The Kubernetes operator has an **autoscaler** that sizes each step by its true processing rate.
+- Batch jobs choose their parallelism by themselves (adaptive batch scheduler).
+
+## Why this way? / Other options
+
+**128 key groups and 200 tasks?** Impossible without new state: process the topic again, or rewrite a savepoint. Choose the maximum at the start, a few times larger than you can imagine. Flink's default is at least 128.
+
+**More tasks than partitions?** Pointless for the source, useful for what comes after `keyBy`. Set the parallelism per operator, and look at the slow one.
+
+**Scaling down?** Slowly. Each change is a restart. Shrink only after the load has been low for a long time.
+
+**Why not always run big?** Often the right answer. A job that is twice as large as needed costs money every day and survives launch night without a restart. Autoscaling pays off when the difference between day and night is large, or the jobs are many.

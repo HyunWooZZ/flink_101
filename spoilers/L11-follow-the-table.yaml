@@ -1,0 +1,41 @@
+# Spoilers: the hints and reviews of every quest in this level.
+# `quest hint` opens one hint at a time; `quest show` prints the review once a
+# quest is passed.
+
+L11-1:
+  review: |
+    The connector reads the table in chunks by primary key. For each chunk it notes the log's
+    position before and after, and corrects the chunk with the changes in between. Then it follows
+    the log. No lock, and no gap.
+
+L11-2:
+  hints:
+    - "Two things are missing. First: when does the Iceberg sink commit? A table without a commit is empty, whatever the job has written."
+    - "Second: the source sends updates and deletes, and the target does not know which row they mean. Iceberg calls it upsert mode, and it needs a key. https://iceberg.apache.org/docs/latest/flink-writes/#upsert"
+    - "SET 'execution.checkpointing.interval' = '10s'; at the top, PRIMARY KEY (player_id) NOT ENFORCED in the table's columns, and 'write.upsert.enabled' = 'true' in its options."
+  review: |
+    Files are written all the time, and become part of the table in one commit per checkpoint. An
+    upsert writes the new row and a note, "every earlier row with this key is deleted". Readers
+    apply the notes. That is cheap to write and costs the readers more with every commit, until
+    a compaction cleans up.
+
+L11-4:
+  hints:
+    - "The first crash comes 8 seconds into the changes. Is there a checkpoint by then?"
+    - "The snapshot is read in chunks, and finished chunks are part of the checkpoint. How short must the interval be, and what does a shorter one cost the table?"
+    - "Five seconds is a fair answer here. In production you would rather take a minute and a compaction job; the SLA decides."
+  review: |
+    The incremental snapshot makes the crash cheap: finished chunks are not read again. The offset
+    in the log is part of the checkpoint too, and the database keeps the log from there on, because
+    the replication slot tells it to.
+
+L11-5:
+  review: |
+    1. The slot keeps every change since the last confirmed position, and the disk fills up. Watch
+       pg_replication_slots, set max_slot_wal_keep_size so that the database survives, and know
+       that a slot that was cut off means a new snapshot.
+    2. The new row goes into a new data file, and a delete file marks the old ones. Readers merge
+       them; a rewrite makes them one again.
+    3. Nothing: the job reads the columns it knows. You add the column to the source and the table
+       and restart from a savepoint. Flink CDC's YAML pipelines can follow schema changes on
+       their own.

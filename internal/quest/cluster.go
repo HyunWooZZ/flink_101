@@ -24,7 +24,7 @@ type Cluster struct {
 
 // Components are the optional parts of the lab that `scripts/cluster.sh
 // start` knows. Levels list the ones they use under `needs:`.
-var Components = []string{"operator", "lakehouse"}
+var Components = []string{"operator", "lakehouse", "adaptive"}
 
 func (c *Cluster) kubectl(ctx context.Context, args ...string) error {
 	_, err := c.kubectlOut(ctx, "", args...)
@@ -111,9 +111,9 @@ func (c *Cluster) NodeIP(ctx context.Context) (string, error) {
 		`jsonpath={.items[0].status.addresses[?(@.type=="InternalIP")].address}`)
 }
 
-// KillPods crashes the pods that match selector: they get no time to shut
-// down, and Kubernetes starts new ones. With one, only the first is killed.
-func (c *Cluster) KillPods(ctx context.Context, selector string, one bool) (string, error) {
+// KillPod crashes a pod that matches selector: it gets no time to shut down,
+// and Kubernetes starts a new one.
+func (c *Cluster) KillPod(ctx context.Context, selector string) (string, error) {
 	out, err := c.kubectlOut(ctx, "", "get", "pods", "-l", selector, "--field-selector=status.phase=Running", "-o", "name")
 	if err != nil {
 		return "", err
@@ -122,16 +122,29 @@ func (c *Cluster) KillPods(ctx context.Context, selector string, one bool) (stri
 	if len(pods) == 0 {
 		return "", fmt.Errorf("no running pod matches %s", selector)
 	}
-	if one {
-		pods = pods[:1]
+	return pods[0], c.crash(ctx, pods[0])
+}
+
+func (c *Cluster) crash(ctx context.Context, pod string) error {
+	return c.kubectl(ctx, "delete", "--grace-period=0", "--force", "--wait=false", "pod/"+strings.TrimPrefix(pod, "pod/"))
+}
+
+// podAt returns the name of the running pod with the given IP.
+func (c *Cluster) podAt(ctx context.Context, ip string) (string, error) {
+	out, err := c.kubectlOut(ctx, "", "get", "pods", "-o", `jsonpath={range .items[*]}{.status.podIP} {.metadata.name}{"\n"}{end}`)
+	if err != nil {
+		return "", err
 	}
-	args := append([]string{"delete", "--grace-period=0", "--force", "--wait=false"}, pods...)
-	return strings.Join(pods, ", "), c.kubectl(ctx, args...)
+	for _, line := range strings.Split(out, "\n") {
+		if at, name, ok := strings.Cut(line, " "); ok && at == ip {
+			return name, nil
+		}
+	}
+	return "", fmt.Errorf("no pod has the address %q", ip)
 }
 
 const (
-	taskManagers = "app=flink,component=taskmanager"
-	jobManager   = "app=flink,component=jobmanager"
+	jobManager = "app=flink,component=jobmanager"
 )
 
 // ScaleTaskManagers sets how many TaskManagers the session cluster has.

@@ -1,0 +1,133 @@
+id: L12
+act: 4
+title: The Operator
+book: "Ch. 9 Setting Up Flink for Streaming Applications, Ch. 10 Operating Flink"
+guide: docs/levels/L12-the-operator.md
+notes: NOTES.md
+needs: [operator]
+
+sla: |
+  Our promise to the community team, who read studio.player_totals, and to whoever is on call:
+  - The job runs as an application of its own: nobody uploads jars, and no other job shares its fate.
+  - A release is a change of one file. The job goes on from its state.
+  - When the JobManager dies at night, nobody has to wake up.
+
+quests:
+  - id: L12-1
+    type: tutorial
+    title: A job as a resource
+    points: 10
+    goal: |
+      Apply the FlinkDeployment by hand, and find everything that the operator made from it: pods,
+      services, and the job. Commands are in the guide.
+    read: ["1. Session or application", "2. The operator"]
+    predict: ["L12-1 Prediction"]
+    answer: ["L12-1 Observation"]
+
+  - id: L12-2
+    type: mission
+    title: Release by kubectl
+    points: 30
+    goal: |
+      The job itself is finished; its deployment is not. In the middle of the evening quest applies the
+      next version of your FlinkDeployment. The job must go on from its state instead of starting
+      over.
+    read: ["2. The operator", "3. Upgrade modes"]
+    predict: ["L12-2 Prediction"]
+    run:
+      kind: operator
+      program: levels/L12-the-operator/job
+      deployment: levels/L12-the-operator/deployment.yaml
+      topic: {name: game.events, partitions: 4}
+      output: {name: studio.player_totals, partitions: 2}
+      events: 40000
+      rate: 500
+      seed: 122
+      players: 2000
+      timeout: 120s
+      drain_timeout: 180s
+      truth: player_events
+      mode: upsert
+    chaos:
+      - at: 35s
+        action: upgrade_deployment
+    slos:
+      - sli: missing_results
+        op: "<="
+        target: 0
+        unit: players
+        why: Every player who played gets a row.
+      - sli: wrong_results
+        op: "<="
+        target: 0
+        unit: players
+        why: The counts are for rewards.
+      - sli: restored_from_checkpoint
+        op: ">="
+        target: 1
+        unit: times
+        why: A release that starts over reads every topic from the beginning, and one day that takes hours.
+
+  - id: L12-3
+    type: exploration
+    title: Three ways to run it
+    points: 20
+    goal: |
+      Compare a session cluster, an application cluster, and a managed service for the studio's jobs, and
+      write a recommendation of half a page. Try what the operator can do besides upgrades.
+    read: ["1. Session or application", "4. When a release is bad"]
+    answer: ["L12-3 Comparison"]
+
+  - id: L12-4
+    type: boss
+    title: Nobody wakes up
+    points: 50
+    goal: |
+      The JobManager of your application dies 20 seconds into the evening. Half a minute later the
+      next version is applied. Both times the job must go on from its state, and the counts must be
+      right.
+    read: ["3. Upgrade modes", "5. High availability"]
+    predict: ["L12-4 Prediction"]
+    answer: ["L12-4 Retrospective"]
+    run:
+      kind: operator
+      program: levels/L12-the-operator/job
+      deployment: levels/L12-the-operator/deployment.yaml
+      topic: {name: game.events, partitions: 4}
+      output: {name: studio.player_totals, partitions: 2}
+      events: 50000
+      rate: 500
+      seed: 124
+      players: 2000
+      timeout: 130s
+      drain_timeout: 200s
+      truth: player_events
+      mode: upsert
+    chaos:
+      - at: 20s
+        action: kill_app_jobmanager
+      - at: 60s
+        action: upgrade_deployment
+    slos:
+      - sli: missing_results
+        op: "<="
+        target: 0
+        unit: players
+        why: Every player who played gets a row.
+      - sli: wrong_results
+        op: "<="
+        target: 0
+        unit: players
+        why: A crash and a release, and not one event lost.
+      - sli: restored_from_checkpoint
+        op: ">="
+        target: 2
+        unit: times
+        why: Both the crash and the release must go on from saved state.
+
+  - id: L12-5
+    type: quiz
+    title: Interview prep
+    points: 10
+    goal: Answer the three questions in NOTES.md in your own words, then compare with "Why this way? / Other options" in the guide.
+    answer: ["L12-5 Quiz 1", "L12-5 Quiz 2", "L12-5 Quiz 3"]

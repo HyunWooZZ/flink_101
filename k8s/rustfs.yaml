@@ -45,7 +45,7 @@ spec:
             periodSeconds: 2
           resources:
             requests: {memory: 128Mi, cpu: 50m}
-            limits: {memory: 384Mi}
+            limits: {memory: 768Mi}
           volumeMounts:
             - {name: data, mountPath: /data}
       volumes:

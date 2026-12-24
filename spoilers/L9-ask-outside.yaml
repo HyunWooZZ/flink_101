@@ -1,0 +1,42 @@
+# Spoilers: the hints and reviews of every quest in this level.
+# `quest hint` opens one hint at a time; `quest show` prints the review once a
+# quest is passed.
+
+L9-1:
+  review: |
+    One task does 1 / 0.05 = 20 lookups per second, two do 40, and the evening brings 160. The CPU
+    sleeps all the while. The box that asks is busy, everything before it is backpressured, and
+    the source reads more and more slowly: that is how Flink protects itself.
+
+L9-2:
+  hints:
+    - "The tasks are not working, they are waiting. More machines would only wait more. What else could a task do in these 50 ms?"
+    - "Flink has an operator for this: it starts a request, goes on with the next record, and picks the answer up when it comes. https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/dev/datastream/operators/asyncio/"
+    - "Pseudocode: AsyncDataStream.unorderedWait(ends, new RichAsyncFunction<>() { asyncInvoke(end, result): http.sendAsync(request, handler).whenComplete((answer, error) -> error or bad answer ? result.completeExceptionally(...) : result.complete(List.of(new MatchTier(...)))) }, 10, TimeUnit.SECONDS, 100)."
+  review: |
+    Requests on their way = rate × latency = 160 × 0.05 = 8. That is all it takes, and it is the
+    number to compare with any capacity. The callback runs on the HTTP client's threads, so it
+    must not touch state; it only completes the result.
+
+L9-4:
+  hints:
+    - "A failed request fails the job, and a restarted job asks the sick service everything again. What should a failed request do instead?"
+    - "The async operator can ask again by itself, with a strategy that says when and how often. Look for 'Retry support' in the Async I/O documentation, and count how many requests are on their way with 800 ms and retries."
+    - "AsyncDataStream.unorderedWaitWithRetry with new AsyncRetryStrategies.ExponentialBackoffDelayRetryStrategyBuilder<MatchTier>(attempts, 100, 2000, 2.0).ifException(RetryPredicates.HAS_EXCEPTION_PREDICATE).build(). Its timeout covers all attempts together."
+    - "Any solution must have room for about 160 × 0.8 × 1.4 = 180 requests, survive ten failures in a row for one record, and give up only when giving up is better than waiting."
+  review: |
+    The bad moment changed two numbers: more requests on their way, because each takes longer, and
+    more requests per match, because of the retries. Capacity limits the first, backoff the
+    second. When both are used up, backpressure is the right answer: the events wait in Kafka,
+    which is what Kafka is for.
+
+L9-5:
+  review: |
+    1. It would work, at the price of 50 threads, slots, and buffers that wait. Parallelism is for
+       work, asynchrony for waiting.
+    2. The records whose answers are missing are part of the operator's state. After a crash they
+       are asked for again, so the service may see a question twice. Fine for reading, a question
+       for anything that changes something.
+    3. When you ask more often than the profiles change, when the service cannot take the load, or
+       when a replay must give the same answer. Then stream the profiles in and keep them as state
+       (L10 does it with a temporal join). The price is state, and a stream of changes to follow.

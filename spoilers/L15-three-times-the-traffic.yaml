@@ -1,0 +1,37 @@
+# Spoilers: the hints and reviews of every quest in this level.
+# `quest hint` opens one hint at a time; `quest show` prints the review once a
+# quest is passed.
+
+L15-1:
+  review: |
+    Tasks = rate × cost: 400 × 0.004 = 1.6 and 1,200 × 0.004 = 4.8. Nobody runs at 100%, because then
+    nothing is left to catch up after a crash. At 70%, that is 3 and 7 tasks.
+
+L15-2:
+  hints:
+    - "Two lines in main hold the job down. One says how many tasks there are, the other how many there can ever be."
+    - "https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/dev/datastream/execution/parallel/#setting-the-maximum-parallelism"
+    - "Raise the parallelism to at least what the arithmetic says, up to the slots you have, and remove setMaxParallelism(2) or set it to something you will not outgrow, like 128."
+  review: |
+    The maximum parallelism is the number of pieces (key groups) that the state is cut into. A task owns
+    whole pieces, so there can never be more tasks than pieces, and the number is fixed when the first
+    savepoint is taken. It costs little to choose it generously, and a lot to have chosen it too small.
+
+L15-4:
+  hints:
+    - "The adaptive scheduler takes your parallelism as a wish, not as a condition: with fewer slots it runs smaller, and grows when slots come."
+    - "So the number in the job should be what you want on the best day, not what fits right now."
+    - "Set the parallelism to 8. With one TaskManager the job starts with 2 tasks per step, and uses the new machines within seconds after they register."
+  review: |
+    Growing means: stop at a checkpoint, cut the key groups anew, start with more tasks. That is a
+    restart, only a wanted one, and it takes as long as restoring takes. Rescaling a job with much
+    state every few minutes is therefore worse than running it a little too big.
+
+L15-5:
+  review: |
+    1. Start from an older kind of truth: process the topic again with a new maximum, or rewrite a
+       savepoint with the State Processor API. A normal restart cannot change it.
+    2. For the source no: eight of its tasks would have nothing to read. For an expensive step after
+       keyBy, yes. Each operator can have its own parallelism.
+    3. When it has been too big for a good while. A short quiet moment must not trigger it, because the
+       way back costs an outage, and the traffic often returns right then.

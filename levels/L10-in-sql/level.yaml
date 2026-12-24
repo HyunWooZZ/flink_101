@@ -1,0 +1,134 @@
+id: L10
+act: 3
+title: In SQL
+book: "The book has no SQL chapter; read Flink's documentation on dynamic tables, windows, and joins"
+guide: docs/levels/L10-in-sql.md
+notes: NOTES.md
+
+sla: |
+  Our promise to live ops (studio.leaderboard) and marketing (studio.tier_purchases):
+  - Every ten seconds, the three players who spent most, and equal sums always rank the same way.
+  - Every purchase with the tier the player had when they bought, not the one they have today.
+
+quests:
+  - id: L10-1
+    type: tutorial
+    title: A table that never ends
+    points: 10
+    goal: |
+      Open the SQL client, query the topic, and watch what a GROUP BY does to a table that keeps
+      growing. Commands are in the guide.
+    read: ["1. A stream is a table that changes"]
+    predict: ["L10-1 Prediction"]
+    answer: ["L10-1 Observation"]
+
+  - id: L10-2
+    type: mission
+    title: The top three
+    points: 30
+    goal: |
+      Live ops wants the three players who spent most in every 10-second window. The script adds up
+      the purchases and gives everybody first place. Purchases come up to 2 seconds late, and players
+      with equal sums rank by player ID.
+    read: ["2. Windows are table functions", "3. The top N of a window"]
+    predict: ["L10-2 Prediction"]
+    run:
+      script: levels/L10-in-sql/sql/leaderboard.sql
+      topic: {name: game.events, partitions: 4}
+      output: {name: studio.leaderboard, partitions: 1}
+      parallelism: 2
+      events: 48000
+      rate: 800
+      seed: 102
+      late_ratio: 0.2
+      late_max_delay_ms: 2000
+      timeout: 90s
+      drain_timeout: 40s
+      truth: leaderboard
+      mode: upsert
+      window: 10s
+      grace: 10s
+    slos:
+      - sli: missing_results
+        op: "<="
+        target: 0
+        unit: places
+        why: Three places per window, whenever three players bought something.
+      - sli: wrong_results
+        op: "<="
+        target: 0
+        unit: places
+        why: Players see this board. The second one will notice.
+      - sli: missing_columns
+        op: "<="
+        target: 0
+        unit: columns
+        why: The board reads window_start, place, player_id, and spend.
+      - sli: result_delay_seconds
+        op: "<="
+        target: 20
+        unit: s
+        why: A board of the last ten seconds is only fun while it is news.
+
+  - id: L10-3
+    type: exploration
+    title: What the planner made of it
+    points: 20
+    goal: |
+      Print the plan of your leaderboard with EXPLAIN, find its operators in the web UI, and compare it
+      with the job you would have written in Java.
+    read: ["4. What runs"]
+    answer: ["L10-3 Comparison"]
+
+  - id: L10-4
+    type: boss
+    title: The tier of that moment
+    points: 50
+    goal: |
+      Marketing wants every purchase with the player's tier. Tiers are in a topic of changes. Half a
+      minute into the evening, three in ten players become platinum, from a time that their record
+      says. A purchase must keep the tier of its own moment, and none may wait for the next change.
+    read: ["5. Joining with a table that changes", "6. A table that is silent"]
+    predict: ["L10-4 Prediction"]
+    answer: ["L10-4 Retrospective"]
+    run:
+      script: levels/L10-in-sql/sql/tiers.sql
+      topic: {name: game.events, partitions: 4}
+      output: {name: studio.tier_purchases, partitions: 2}
+      parallelism: 2
+      events: 56000
+      rate: 800
+      seed: 104
+      timeout: 100s
+      drain_timeout: 40s
+      truth: tier_purchases
+      mode: upsert
+      grace: 10s
+      profiles: studio.profiles
+    chaos:
+      - at: 30s
+        action: upgrade_players
+        lead: 5s
+    slos:
+      - sli: missing_results
+        op: "<="
+        target: 0
+        unit: purchases
+        why: Marketing adds these up; a purchase that waits is missing.
+      - sli: wrong_results
+        op: "<="
+        target: 0
+        unit: purchases
+        why: The discount depends on the tier at the time of the purchase.
+      - sli: result_delay_seconds
+        op: "<="
+        target: 25
+        unit: s
+        why: A campaign is steered while it runs.
+
+  - id: L10-5
+    type: quiz
+    title: Interview prep
+    points: 10
+    goal: Answer the three questions in NOTES.md in your own words, then compare with "Why this way? / Other options" in the guide.
+    answer: ["L10-5 Quiz 1", "L10-5 Quiz 2", "L10-5 Quiz 3"]

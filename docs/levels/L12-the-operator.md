@@ -1,0 +1,88 @@
+# L12 · The Operator
+
+> 📖 Read first: *Stream Processing with Apache Flink*, chapter 9 (deployment modes, highly available setups) and chapter 10, then the Flink Kubernetes Operator's [Job management](https://nightlies.apache.org/flink/flink-kubernetes-operator-docs-main/docs/custom-resource/job-management/)
+> 🎯 Quests: L12-1 🟢 · L12-2 🔵 · L12-3 🗺️ · L12-4 💀 · L12-5 🧠
+> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
+
+## The story
+
+The studio has eleven jobs now, all in one session cluster, all uploaded by hand, by you. Last week one of them filled the disk of a TaskManager and took three others with it. And your release checklist from L7 has five steps, which is four more than anybody follows at three in the morning.
+
+This level starts the **Flink Kubernetes Operator** in the lab. Your work is one YAML file.
+
+## Core ideas
+
+### 1. Session or application
+
+| | Session cluster | Application cluster |
+|---|---|---|
+| Runs | many jobs | one |
+| `main()` runs | on submission | in the JobManager, when it starts |
+| A sick job | hurts its neighbors | hurts itself |
+| Flink's version | the same for all | per job |
+| Start of a job | seconds | a minute: it brings its machines |
+| Good for | short queries, tests, the SQL client | production |
+
+### 2. The operator
+
+A `FlinkDeployment` describes the cluster and the job you **want**: image, resources, configuration, jar, parallelism. The operator compares it with what is there and acts until both agree. A release is a changed file. `kubectl apply` returns at once; the status of the resource tells you how it went.
+
+### 3. Upgrade modes
+
+| `upgradeMode` | At an upgrade | Needs |
+|---|---|---|
+| `savepoint` | stop with a savepoint, start from it | a job that runs, a savepoint directory |
+| `last-state` | stop, start from the newest checkpoint | high availability, or a job whose checkpoints can still be asked for |
+| `stateless` | stop, start from nothing | nothing |
+
+All but the last need checkpoints that outlive the pods.
+
+### 4. When a release is bad
+
+A new version that cannot start leaves you without a job. The operator can go back to the last stable version by itself (`kubernetes.operator.deployment.rollback.enabled`). With `FlinkBlueGreenDeployment`, the new version runs next to the old one until it has proven itself. And a `FlinkStateSnapshot` takes a savepoint on demand or on a schedule: the one you will want on the day the state itself is wrong.
+
+### 5. High availability
+
+When a JobManager dies, Kubernetes starts another pod. In an application cluster it runs `main()` again, which would start a **new** job from nothing. With high availability, it first looks into its store (a ConfigMap with pointers, and a directory in object storage), finds the job that ran, and goes on from its newest checkpoint.
+
+## Quests
+
+`quest show` is the brief for each quest: the traffic, the steps, where the code is, and the SLOs. Below is only what a terminal shows badly: commands, longer reading, and tables.
+
+### 🟢 L12-1 A job as a resource
+
+Run `quest check L12-2`, and look around in another terminal while it runs:
+
+```bash
+kubectl -n flink get flinkdeployment,deployment,pods,services,configmaps -l app=player-totals
+kubectl -n flink get flinkdeployment player-totals -o jsonpath='{.status}' | jq '{lifecycleState, jobStatus, jobManagerDeploymentStatus, error}'
+kubectl -n flink logs deployment/flink-kubernetes-operator --tail=30
+```
+
+The application's own web UI is at <http://localhost:30882>. quest deletes the deployment after the run.
+
+### 🗺️ L12-3 Three ways to run it
+
+| | Session | Application (operator) | Managed service |
+|---|---|---|---|
+| Isolation between jobs | | | |
+| A release | | | |
+| Upgrade of Flink itself | | | |
+| Who is on call | | | |
+| Cost for eleven small jobs | | | |
+
+## What changed since the book
+
+- The operator did not exist (1.0 came in 2022). Per-job mode on YARN and friends is gone in 2.x; **application mode** replaced it.
+- High availability no longer needs ZooKeeper on Kubernetes: ConfigMaps do it.
+- The operator has an **autoscaler** that changes the parallelism of each operator by its load (L15).
+
+## Why this way? / Other options
+
+**Which upgrade mode?** `last-state` for most jobs: it also works when the job is in trouble, and it is fast. `savepoint` when the state backend changes, or when you want a point to come back to. `stateless` only for jobs that remember nothing.
+
+**How do jobs in a session cluster hurt each other?** They compete for slots, share the memory, the disk, and the JVM of a TaskManager, and share the JobManager. And they all must agree on a version of Flink.
+
+**A release that crashes in a loop?** By default it keeps crashing, with ever longer pauses. Turn rollback on, or use blue/green deployments, and alert on `lifecycleState`.
+
+**Without the operator?** Flink's native Kubernetes integration (`flink run-application`) starts the same cluster from the command line. Then upgrades, rollbacks, and savepoints are yours again. In the lab, the operator is installed without its webhook, which would check resources before they are accepted and needs cert-manager.

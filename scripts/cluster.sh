@@ -100,7 +100,8 @@ start() {
   case "${1:-}" in
     operator) start_operator ;;
     lakehouse) start_lakehouse ;;
-    *) echo "unknown component '${1:-}' (known: operator, lakehouse)" >&2; return 2 ;;
+    adaptive) start_adaptive ;;
+    *) echo "unknown component '${1:-}' (known: operator, lakehouse, adaptive)" >&2; return 2 ;;
   esac
 }
 
@@ -170,6 +171,31 @@ start_lakehouse() {
   k rollout status deployment/flink-taskmanager --timeout=300s
   wait_for_url http://localhost:30881/config
   echo "Flink is ready with CDC and Iceberg"
+}
+
+# start_adaptive restarts the session cluster with the adaptive scheduler: a
+# job then runs with the slots there are, and grows when more come. Its waits
+# are shortened from minutes to seconds, so that a run shows them.
+start_adaptive() {
+  if ! k get configmap flink-config -o yaml | grep -q 'jobmanager.scheduler: adaptive'; then
+    {
+      k get configmap flink-config -o jsonpath='{.data.FLINK_PROPERTIES}'
+      cat <<'OPTIONS'
+jobmanager.scheduler: adaptive
+jobmanager.adaptive-scheduler.submission.resource-stabilization-timeout: 3s
+jobmanager.adaptive-scheduler.executing.cooldown-after-rescaling: 5s
+jobmanager.adaptive-scheduler.executing.resource-stabilization-timeout: 5s
+jobmanager.adaptive-scheduler.rescale-trigger.max-delay: 5s
+OPTIONS
+    } >/tmp/flink-properties
+    k create configmap flink-config --from-file=FLINK_PROPERTIES=/tmp/flink-properties \
+      --dry-run=client -o yaml | kubectl_apply -f -
+    k rollout restart deployment/flink-jobmanager deployment/flink-taskmanager >/dev/null
+  fi
+  k rollout status deployment/flink-jobmanager --timeout=300s
+  k rollout status deployment/flink-taskmanager --timeout=300s
+  wait_for_url http://localhost:30881/config
+  echo "Flink is ready with the adaptive scheduler (make down && make up goes back to the default one)"
 }
 
 # app_image builds the image of an application cluster: Flink with the job's

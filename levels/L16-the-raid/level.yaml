@@ -1,0 +1,177 @@
+id: L16
+act: 5
+title: The Raid
+book: "All of it"
+guide: docs/levels/L16-the-raid.md
+notes: NOTES.md
+
+sla: |
+  Season launch. Every promise of the last fifteen levels holds tonight, at the same time, with your
+  own jobs: finance, players, rewards, and the community team are all watching.
+
+quests:
+  - id: L16-1
+    type: boss
+    title: "Wave 1: the sale"
+    points: 60
+    goal: |
+      Your receipts job from L6, on the biggest sale of the year: one and a half times the purchases,
+      events that are sent twice by nobody but written twice by any mistake, a crash in the first ten
+      seconds, a JobManager that dies in the middle, and two more crashes. One purchase, one receipt.
+    read: ["1. Before you start"]
+    predict: ["L16-1 Prediction"]
+    run:
+      program: levels/L6-one-receipt/job
+      topic: {name: game.events, partitions: 4}
+      output: {name: studio.receipts, partitions: 2}
+      parallelism: 2
+      events: 120000
+      rate: 1200
+      seed: 161
+      timeout: 130s
+      drain_timeout: 120s
+      truth: receipts
+      mode: append
+    chaos:
+      - at: 9s
+        action: kill_taskmanager
+      - at: 32s
+        action: kill_jobmanager
+      - at: 60s
+        action: kill_taskmanager
+      - at: 88s
+        action: kill_taskmanager
+    slos:
+      - sli: missing_results
+        op: "<="
+        target: 0
+        unit: receipts
+        why: A player who paid and got nothing calls their bank.
+      - sli: duplicate_results
+        op: "<="
+        target: 0
+        unit: receipts
+        why: Two receipts look like two charges.
+      - sli: result_delay_seconds
+        op: "<="
+        target: 45
+        unit: s
+        why: The receipt belongs to the evening on which they bought.
+
+  - id: L16-2
+    type: boss
+    title: "Wave 2: everybody asks at once"
+    points: 60
+    goal: |
+      Your tiers job from L9. The profile service was not built for tonight: it becomes slow and drops
+      requests, a TaskManager crashes while hundreds of answers are on their way, and then the service
+      has a second bad moment.
+    read: ["1. Before you start"]
+    predict: ["L16-2 Prediction"]
+    run:
+      program: levels/L9-ask-outside/job
+      topic: {name: game.events, partitions: 4}
+      output: {name: studio.match_tiers, partitions: 2}
+      parallelism: 2
+      events: 50000
+      rate: 500
+      seed: 162
+      timeout: 130s
+      drain_timeout: 90s
+      truth: enriched
+      mode: upsert
+      service: {latency: 50ms}
+    chaos:
+      - at: 15s
+        action: set_service
+        latency: 600ms
+        error_ratio: 0.2
+      - at: 28s
+        action: kill_taskmanager
+      - at: 50s
+        action: set_service
+        latency: 50ms
+        error_ratio: 0
+      - at: 70s
+        action: set_service
+        latency: 1s
+        error_ratio: 0.4
+      - at: 85s
+        action: set_service
+        latency: 50ms
+        error_ratio: 0
+    slos:
+      - sli: missing_results
+        op: "<="
+        target: 0
+        unit: matches
+        why: No row, no reward.
+      - sli: wrong_results
+        op: "<="
+        target: 0
+        unit: matches
+        why: The tier decides what the player gets.
+      - sli: result_delay_seconds
+        op: "<="
+        target: 60
+        unit: s
+        why: Rewards may be late tonight, but not tomorrow.
+
+  - id: L16-3
+    type: boss
+    title: "Wave 3: the final"
+    points: 60
+    goal: |
+      Your ledger job from L13. Three players get nine of ten events, the traffic doubles twice, and
+      both a TaskManager and the JobManager crash.
+    read: ["1. Before you start"]
+    predict: ["L16-3 Prediction"]
+    run:
+      program: levels/L13-the-hot-player/job
+      topic: {name: game.events, partitions: 4}
+      output: {name: studio.player_ledger, partitions: 2}
+      parallelism: 4
+      events: 160000
+      rate: 800
+      seed: 163
+      timeout: 140s
+      drain_timeout: 90s
+      truth: player_events
+      mode: upsert
+    chaos:
+      - at: 15s
+        action: set_dials
+        dials: {rate: 1600, hot_key_ratio: 0.9}
+      - at: 30s
+        action: kill_taskmanager
+      - at: 45s
+        action: set_dials
+        dials: {rate: 2400}
+      - at: 60s
+        action: kill_jobmanager
+    slos:
+      - sli: missing_results
+        op: "<="
+        target: 0
+        unit: players
+        why: The famous ones are not the only ones who play.
+      - sli: wrong_results
+        op: "<="
+        target: 0
+        unit: players
+        why: Every event counts, tonight more than ever.
+      - sli: result_delay_seconds
+        op: "<="
+        target: 60
+        unit: s
+        why: The final is over in ten minutes; a ledger from an hour ago helps nobody.
+
+  - id: L16-4
+    type: exploration
+    title: The morning after
+    points: 40
+    goal: |
+      Write what you would hand over to the next engineer: a page about the platform you built, one
+      decision with its alternatives, and a postmortem of tonight's worst minute that blames nobody.
+    read: ["2. What to write down"]
+    answer: ["L16-4 Architecture", "L16-4 Decision", "L16-4 Postmortem"]

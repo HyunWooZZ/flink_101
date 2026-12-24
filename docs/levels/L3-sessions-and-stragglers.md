@@ -15,8 +15,8 @@ Game design asks a simple question: how long do people play? The first answer, "
 Tumbling and sliding windows are laid over time, the same for everybody. A **session window** belongs to one key and ends after a pause. For one player with events at these seconds, and a gap of 15:
 
 ```
-events     0  5    12                          40  44                     70
-sessions   [0 ............ 27)                 [40 ....... 59)            [70 ... 85)
+events     0  5    12                          40    47                   70
+sessions   [0 ............ 27)                 [40 ........ 62)           [70 ... 85)
 ```
 
 Flink builds sessions by merging: each event opens a window from its time to its time plus the gap, and windows that touch become one.
@@ -54,7 +54,7 @@ window end       +2 s                                   +2 s +40 s
 
 ### 🟢 L3-1 Three kinds of windows
 
-One player does something at 0, 5, 12, 40, 44, and 70 seconds. Draw the windows and count the events in each:
+One player does something at 0, 5, 12, 40, 47, and 70 seconds. Draw the windows and count the events in each:
 
 | Windows | Your answer |
 |---|---|

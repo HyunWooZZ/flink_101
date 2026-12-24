@@ -1,0 +1,9 @@
+# Flink options for this level's job, one per line. quest passes them along
+# when it submits the job; they win over the cluster's (k8s/flink.yaml).
+
+execution.checkpointing.interval: 10s
+
+# TODO(L14-2a): hashmap keeps every profile as an object on the heap.
+state.backend.type: hashmap
+
+# TODO(L14-2b): what does every checkpoint upload?

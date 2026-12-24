@@ -1,0 +1,40 @@
+# Spoilers: the hints and reviews of every quest in this level.
+# `quest hint` opens one hint at a time; `quest show` prints the review once a
+# quest is passed.
+
+L12-1:
+  review: |
+    You applied one object. The operator made a Deployment for the JobManager, a ConfigMap, and
+    Services; the JobManager then asked Kubernetes for TaskManager pods itself (native mode). The
+    status of the FlinkDeployment is where all of it is summed up.
+
+L12-2:
+  hints:
+    - "Two parts are missing: something to go on from, and the wish to go on from it."
+    - "Without checkpoints there is no state to hand over; the options are the ones you know from L5, now in flinkConfiguration. For the wish, read about upgradeMode. https://nightlies.apache.org/flink/flink-kubernetes-operator-docs-main/docs/custom-resource/job-management/"
+    - "In flinkConfiguration: execution.checkpointing.interval, execution.checkpointing.dir, and execution.checkpointing.savepoint-dir (both below s3://flink). In job: upgradeMode: savepoint."
+  review: |
+    The operator does what you did by hand in L7: stop with a savepoint, start the new version from
+    it. The difference is that you describe the wanted state and somebody else walks there, also at
+    three in the morning, and also if the first attempt fails.
+
+L12-4:
+  hints:
+    - "Kubernetes starts a new JobManager pod by itself. What does the new one know?"
+    - "In an application cluster, the JobManager runs main() when it starts. Without high availability it finds no trace of the earlier job and starts a new one, from the beginning."
+    - "high-availability.type: kubernetes and high-availability.storageDir: s3://flink/<a directory of its own>. The service account flink may write ConfigMaps already. With it you can also use upgradeMode: last-state, which needs no healthy job to upgrade."
+  review: |
+    High availability keeps two things: the job, and the pointer to its newest checkpoint. It is
+    also what lets the operator upgrade a job that is too sick to take a savepoint. That is the
+    release you need most, because it carries the fix.
+
+L12-5:
+  review: |
+    1. savepoint: stops the job with one and starts from it; needs a job that runs. last-state:
+       starts from the newest checkpoint; needs high availability, works with a broken job.
+       stateless: starts from nothing; needs a job without state worth keeping.
+    2. It takes the slots, it fills the memory or the disk of a shared TaskManager, it crashes the
+       JVM that both run in; and everybody has to upgrade Flink at the same time.
+    3. Kubernetes keeps restarting it. The operator can roll back to the last deployment that was
+       stable (kubernetes.operator.deployment.rollback.enabled), and since 1.14 it can run
+       blue/green deployments. You want one of them, and an alert.

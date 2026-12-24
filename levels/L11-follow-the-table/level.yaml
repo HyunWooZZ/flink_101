@@ -1,0 +1,124 @@
+id: L11
+act: 3
+title: Follow the Table
+book: "Not in the book: Flink CDC and Apache Iceberg"
+guide: docs/levels/L11-follow-the-table.md
+notes: NOTES.md
+needs: [lakehouse]
+
+sla: |
+  Our promise to the analysts, who query the Iceberg table studio.players:
+  - It holds exactly the rows of the game's players table: every insert, update, and delete.
+  - It is at most 60 seconds behind.
+  - The game's database notices nothing but one more reader.
+
+quests:
+  - id: L11-1
+    type: tutorial
+    title: Snapshot, then stream
+    points: 10
+    goal: |
+      Follow the players table in the SQL client, change a row in PostgreSQL, and watch it arrive.
+      Commands are in the guide.
+    read: ["1. Change data capture"]
+    predict: ["L11-1 Prediction"]
+    answer: ["L11-1 Observation"]
+
+  - id: L11-2
+    type: mission
+    title: A copy that stays right
+    points: 30
+    goal: |
+      The analysts want the players table in the lakehouse. The script reads every change from
+      PostgreSQL and writes to Iceberg, and the table stays empty. In the end it must equal the
+      source, row by row.
+    read: ["1. Change data capture", "2. Upserts into Iceberg", "3. Commits come with checkpoints"]
+    predict: ["L11-2 Prediction"]
+    run:
+      kind: cdc
+      script: levels/L11-follow-the-table/sql/players.sql
+      table: studio.players
+      players: 5000
+      changes: 6000
+      rate: 150
+      seed: 112
+      parallelism: 2
+      timeout: 90s
+      drain_timeout: 90s
+    slos:
+      - sli: mismatched_rows
+        op: "<="
+        target: 0
+        unit: rows
+        why: Analysts join with this table; one stale or doubled row is in every report.
+      - sli: missing_columns
+        op: "<="
+        target: 0
+        unit: columns
+        why: They read player_id, level, and coins.
+      - sli: freshness_seconds
+        op: "<="
+        target: 60
+        unit: s
+        why: The SLA allows the table to be a minute behind.
+
+  - id: L11-3
+    type: exploration
+    title: What a copy costs
+    points: 20
+    goal: |
+      Look at the files and snapshots of studio.players after a run, and work out what a day at this
+      rate leaves behind. Then compare three ways to bring a table into the lakehouse.
+    read: ["3. Commits come with checkpoints", "4. What stays behind"]
+    answer: ["L11-3 Comparison"]
+
+  - id: L11-4
+    type: boss
+    title: Crash in the snapshot
+    points: 50
+    goal: |
+      The players table is big now, and a TaskManager crashes while the job still copies it. Changes go
+      on all the time, and later a second crash follows. The copy must equal the source, and the job
+      must go on where it was.
+    read: ["1. Change data capture", "3. Commits come with checkpoints"]
+    predict: ["L11-4 Prediction"]
+    answer: ["L11-4 Retrospective"]
+    run:
+      kind: cdc
+      script: levels/L11-follow-the-table/sql/players.sql
+      table: studio.players
+      players: 60000
+      changes: 9000
+      rate: 150
+      seed: 114
+      parallelism: 2
+      timeout: 120s
+      drain_timeout: 120s
+    chaos:
+      - at: 8s
+        action: kill_taskmanager
+      - at: 40s
+        action: kill_taskmanager
+    slos:
+      - sli: mismatched_rows
+        op: "<="
+        target: 0
+        unit: rows
+        why: Lost changes in a copy are never noticed until somebody compares.
+      - sli: restored_from_checkpoint
+        op: ">="
+        target: 1
+        unit: times
+        why: Copying a big table again after every crash is a load the game's database would notice.
+      - sli: freshness_seconds
+        op: "<="
+        target: 60
+        unit: s
+        why: The SLA allows a minute, crashes included.
+
+  - id: L11-5
+    type: quiz
+    title: Interview prep
+    points: 10
+    goal: Answer the three questions in NOTES.md in your own words, then compare with "Why this way? / Other options" in the guide.
+    answer: ["L11-5 Quiz 1", "L11-5 Quiz 2", "L11-5 Quiz 3"]

@@ -1,0 +1,134 @@
+id: L9
+act: 3
+title: Ask Outside
+book: "Ch. 8 Reading from and Writing to External Systems (asynchronous access)"
+guide: docs/levels/L9-ask-outside.md
+notes: NOTES.md
+
+sla: |
+  Our promise to the rewards team, who read studio.match_tiers:
+  - Every finished match has a row with the player's tier, whatever the profile service is doing.
+  - The row is there within 10 seconds, and within 30 while the service has a bad moment.
+
+quests:
+  - id: L9-1
+    type: tutorial
+    title: Do the arithmetic
+    points: 10
+    goal: |
+      The profile service answers in 50 milliseconds. Work out how many matches per second one task can
+      look up, one after the other, and compare with what the web UI shows. Commands are in the guide.
+    read: ["1. Waiting is the bottleneck"]
+    predict: ["L9-1 Prediction"]
+    answer: ["L9-1 Observation"]
+
+  - id: L9-2
+    type: mission
+    title: Fifty milliseconds
+    points: 30
+    goal: |
+      For every finished match, the job asks the profile service for the player's tier. The service is
+      healthy, and the job still falls behind by minutes. Keep up with the evening, with the same two
+      tasks.
+    read: ["1. Waiting is the bottleneck", "2. Async I/O"]
+    predict: ["L9-2 Prediction"]
+    run:
+      program: levels/L9-ask-outside/job
+      topic: {name: game.events, partitions: 4}
+      output: {name: studio.match_tiers, partitions: 2}
+      parallelism: 2
+      events: 30000
+      rate: 500
+      seed: 92
+      timeout: 90s
+      drain_timeout: 30s
+      truth: enriched
+      mode: upsert
+      service: {latency: 50ms}
+    slos:
+      - sli: missing_results
+        op: "<="
+        target: 0
+        unit: matches
+        why: No row, no reward.
+      - sli: wrong_results
+        op: "<="
+        target: 0
+        unit: matches
+        why: The tier decides what the player gets.
+      - sli: result_delay_seconds
+        op: "<="
+        target: 10
+        unit: s
+        why: Players look at their reward right after the match.
+
+  - id: L9-3
+    type: exploration
+    title: How many at once?
+    points: 20
+    goal: |
+      Run L9-2 with a capacity of 1, 10, 100, and 1,000 requests per task, and compare the slowest
+      result with the most requests the service saw at once. Then compare ordered with unordered.
+    read: ["2. Async I/O", "3. Order and time"]
+    answer: ["L9-3 Comparison"]
+
+  - id: L9-4
+    type: boss
+    title: The service has a bad moment
+    points: 50
+    goal: |
+      Twenty seconds into the evening the profile service becomes slow, and three requests in ten fail.
+      It recovers half a minute later. No match may be left out, and the job must not fall over.
+    read: ["4. When the service fails"]
+    predict: ["L9-4 Prediction"]
+    answer: ["L9-4 Retrospective"]
+    run:
+      program: levels/L9-ask-outside/job
+      topic: {name: game.events, partitions: 4}
+      output: {name: studio.match_tiers, partitions: 2}
+      parallelism: 2
+      events: 37500
+      rate: 500
+      seed: 94
+      timeout: 100s
+      drain_timeout: 60s
+      truth: enriched
+      mode: upsert
+      service: {latency: 50ms}
+    chaos:
+      - at: 20s
+        action: set_service
+        latency: 800ms
+        error_ratio: 0.3
+      - at: 50s
+        action: set_service
+        latency: 50ms
+        error_ratio: 0
+    slos:
+      - sli: missing_results
+        op: "<="
+        target: 0
+        unit: matches
+        why: A bad moment of the service is not the player's fault.
+      - sli: wrong_results
+        op: "<="
+        target: 0
+        unit: matches
+        why: A made-up tier is worse than a late one.
+      - sli: restarts
+        op: "<="
+        target: 0
+        unit: times
+        why: A failed request is a normal event. Restarting the job for it stops everybody's rewards.
+      - sli: result_delay_seconds
+        op: "<="
+        target: 30
+        unit: s
+        why: The SLA allows 30 seconds while the service has a bad moment.
+
+  - id: L9-5
+    type: quiz
+    title: Interview prep
+    points: 10
+    goal: Answer the three questions in NOTES.md in your own words, then compare with "Why this way? / Other options" in the guide.
+    answer: ["L9-5 Quiz 1", "L9-5 Quiz 2", "L9-5 Quiz 3"]

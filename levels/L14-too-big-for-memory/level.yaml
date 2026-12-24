@@ -1,0 +1,146 @@
+id: L14
+act: 4
+title: Too Big for Memory
+book: "Ch. 7 Stateful Operators (choosing a state backend), Ch. 10 Operating Flink (configuring state backends)"
+guide: docs/levels/L14-too-big-for-memory.md
+notes: NOTES.md
+
+sla: |
+  Our promise to the matchmaking team, who read studio.player_profiles:
+  - Every player's profile stays in the job, however many players come.
+  - The job does not fall over when its state outgrows the machines' memory.
+  - Checkpoints stay small enough that a crash costs less than a minute.
+
+quests:
+  - id: L14-1
+    type: tutorial
+    title: Where the memory goes
+    points: 10
+    goal: |
+      Read a TaskManager's memory in the web UI, and work out how many players fit on its heap. Commands
+      are in the guide.
+    read: ["1. A TaskManager's memory"]
+    predict: ["L14-1 Prediction"]
+    answer: ["L14-1 Observation"]
+
+  - id: L14-2
+    type: mission
+    title: Ten thousand profiles
+    points: 30
+    goal: |
+      Each player's profile is 64 kilobytes of match history, and ten thousand players come tonight. The
+      job keeps the profiles on the heap and dies before they are all there. Change its configuration,
+      not its code: no restarts, and checkpoints that upload what changed and not everything.
+    read: ["1. A TaskManager's memory", "2. State backends", "3. Incremental checkpoints"]
+    predict: ["L14-2 Prediction"]
+    steps:
+      - id: a
+        title: Keep the state somewhere bigger than the heap
+        slos: [restarts]
+      - id: b
+        title: Upload only what is new
+        slos: [checkpoint_mb]
+    run:
+      program: levels/L14-too-big-for-memory/job
+      config: levels/L14-too-big-for-memory/flink.yaml
+      topic: {name: game.events, partitions: 4}
+      output: {name: studio.player_profiles, partitions: 2}
+      parallelism: 4
+      events: 60000
+      rate: 700
+      seed: 142
+      timeout: 110s
+      drain_timeout: 60s
+      truth: player_events
+      mode: upsert
+    slos:
+      - sli: missing_results
+        op: "<="
+        target: 0
+        unit: players
+        why: A player without a profile waits longer for a match.
+      - sli: wrong_results
+        op: "<="
+        target: 0
+        unit: players
+        why: Matchmaking sorts by these numbers.
+      - sli: restarts
+        op: "<="
+        target: 0
+        unit: times
+        why: A job that runs out of memory comes back, reads the same state, and runs out again.
+      - sli: checkpoint_mb
+        op: "<="
+        target: 200
+        unit: MB
+        why: Uploading everything every ten seconds costs more than running the job.
+
+  - id: L14-3
+    type: exploration
+    title: Three backends
+    points: 20
+    goal: |
+      Run L14-2 with HashMap (and fewer players), RocksDB, and ForSt, and compare size of the
+      checkpoints, delay, and memory. Write down which jobs of the studio should use which.
+    read: ["2. State backends", "4. State that lives elsewhere"]
+    answer: ["L14-3 Comparison"]
+
+  - id: L14-4
+    type: boss
+    title: Back in a minute
+    points: 50
+    goal: |
+      The profiles are all there, more than 600 megabytes of them, when a TaskManager crashes. The job
+      must be back with every one of them within a minute.
+    read: ["3. Incremental checkpoints", "5. Coming back with a lot of state"]
+    predict: ["L14-4 Prediction"]
+    answer: ["L14-4 Retrospective"]
+    run:
+      program: levels/L14-too-big-for-memory/job
+      config: levels/L14-too-big-for-memory/flink.yaml
+      topic: {name: game.events, partitions: 4}
+      output: {name: studio.player_profiles, partitions: 2}
+      parallelism: 4
+      events: 77000
+      rate: 700
+      seed: 144
+      timeout: 140s
+      drain_timeout: 120s
+      truth: player_events
+      mode: upsert
+    chaos:
+      - at: 60s
+        action: kill_taskmanager
+    slos:
+      - sli: missing_results
+        op: "<="
+        target: 0
+        unit: players
+        why: A player without a profile waits longer for a match.
+      - sli: wrong_results
+        op: "<="
+        target: 0
+        unit: players
+        why: Matchmaking sorts by these numbers.
+      - sli: restored_from_checkpoint
+        op: ">="
+        target: 1
+        unit: times
+        why: 600 megabytes of history cannot be computed again in a minute.
+      - sli: checkpoint_mb
+        op: "<="
+        target: 200
+        unit: MB
+        why: Checkpoints that upload everything are too slow to be recent.
+      - sli: result_delay_seconds
+        op: "<="
+        target: 60
+        unit: s
+        why: The SLA allows a crash to cost a minute.
+
+  - id: L14-5
+    type: quiz
+    title: Interview prep
+    points: 10
+    goal: Answer the three questions in NOTES.md in your own words, then compare with "Why this way? / Other options" in the guide.
+    answer: ["L14-5 Quiz 1", "L14-5 Quiz 2", "L14-5 Quiz 3"]

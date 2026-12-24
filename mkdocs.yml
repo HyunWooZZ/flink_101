@@ -28,10 +28,25 @@ theme:
 # With --strict, a page missing from nav or a link to a missing heading fails.
 validation:
   nav:
+    omitted_files: warn
+    not_found: warn
+  links:
+    anchors: warn
+    not_found: warn
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.highlight
+  - pymdownx.inlinehilite
+  - pymdownx.superfences
+
+nav:
   - Home: index.md
   - How grading works: slo.md
-  - Level map: curriculum.md
-  - Design: design.md
   - "Act 1: Time":
       - levels/L1-first-job.md
       - levels/L2-the-quiet-region.md
@@ -41,6 +56,20 @@ validation:
       - levels/L5-survive-the-crash.md
       - levels/L6-one-receipt.md
       - levels/L7-ship-it.md
+  - "Act 3: Bringing data together":
+      - levels/L8-two-streams.md
+      - levels/L9-ask-outside.md
+      - levels/L10-in-sql.md
+      - levels/L11-follow-the-table.md
+  - "Act 4: Running it":
+      - levels/L12-the-operator.md
+      - levels/L13-the-hot-player.md
+      - levels/L14-too-big-for-memory.md
+      - levels/L15-three-times-the-traffic.md
+  - Final raid:
+      - levels/L16-the-raid.md
+  - Level map: curriculum.md
+  - Design: design.md
   - 한국어:
       - 레벨 맵: ko/curriculum.md
       - 설계: ko/design.md

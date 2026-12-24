@@ -484,13 +484,12 @@ func (p *play) traffic(ctx context.Context, ledgerPath string) float64 {
 func (p *play) chaos(ctx context.Context, step ChaosStep) (string, error) {
 	switch step.Action {
 	case "kill_taskmanager":
-		pod, err := p.Cluster.KillPods(ctx, taskManagers, true)
-		return "a TaskManager crashed (" + pod + "); Kubernetes starts a new one", err
+		return p.killTaskManager(ctx)
 	case "kill_jobmanager":
-		pod, err := p.Cluster.KillPods(ctx, jobManager, true)
+		pod, err := p.Cluster.KillPod(ctx, jobManager)
 		return "the JobManager crashed (" + pod + "); a new one takes over", err
 	case "kill_app_jobmanager":
-		pod, err := p.Cluster.KillPods(ctx, appJobManager, true)
+		pod, err := p.Cluster.KillPod(ctx, appJobManager)
 		return "your application's JobManager crashed (" + pod + ")", err
 	case "scale_taskmanagers":
 		return fmt.Sprintf("the platform team set the cluster to %d TaskManagers", step.Count), p.Cluster.ScaleTaskManagers(ctx, step.Count)
@@ -514,6 +513,28 @@ func (p *play) chaos(ctx context.Context, step ChaosStep) (string, error) {
 		return "release night: a new version of your deployment is applied", p.upgradeDeployment(ctx)
 	}
 	return "", fmt.Errorf("unknown chaos action %q", step.Action)
+}
+
+// killTaskManager crashes the TaskManager that runs most of the job: a crash
+// of an idle one would test nothing.
+func (p *play) killTaskManager(ctx context.Context) (string, error) {
+	var tm flink.TaskManager
+	err := waitFor(ctx, 30*time.Second, func() (bool, error) {
+		tms, err := p.fl.TaskManagers(ctx)
+		if err != nil || len(tms) == 0 || tms[0].FreeSlots == tms[0].Slots {
+			return false, nil // the cluster is still recovering from the last one
+		}
+		tm = tms[0]
+		return true, nil
+	})
+	if err != nil {
+		return "", fmt.Errorf("no TaskManager runs the job: %w", err)
+	}
+	pod, err := p.Cluster.podAt(ctx, tm.Host())
+	if err != nil {
+		return "", err
+	}
+	return "a TaskManager that runs your job crashed (" + pod + "); Kubernetes starts a new one", p.Cluster.crash(ctx, pod)
 }
 
 // upgradeJob replaces the running job with the upgraded program, from a
@@ -736,6 +757,7 @@ func (r *Runner) printSLOs(q *Quest, sli map[string]float64) bool {
 	tw := tabwriter.NewWriter(r.Out, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "\n   SLI\tmeasured\tSLO\tresult")
 	passed := true
+	var missed []string
 	for _, s := range all {
 		v := sli[s.SLI]
 		ok := s.Met(v)
@@ -743,10 +765,16 @@ func (r *Runner) printSLOs(q *Quest, sli map[string]float64) bool {
 		mark := "✅"
 		if !ok {
 			mark = "❌"
+			missed = append(missed, s.SLI)
 		}
 		fmt.Fprintf(tw, "   %s\t%s\t%s %s\t%s\n", s.SLI, fmtNum(v, s.Unit), s.Op, fmtNum(s.Target, s.Unit), mark)
 	}
 	tw.Flush()
+	// For scripts/verify-level.sh: a wrong variant must miss the right SLO.
+	path := filepath.Join(r.Root, ".quest", "runs", q.ID, "missed.txt")
+	if err := os.WriteFile(path, []byte(strings.Join(missed, "\n")+"\n"), 0o644); err != nil {
+		fmt.Fprintf(r.Out, "⚠️  %v\n", err)
+	}
 	return passed
 }
 
