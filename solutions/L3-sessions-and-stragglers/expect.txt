@@ -1,13 +1,13 @@
-# variant    quest  want
+# variant    quest  want  misses
 # starter: 15-second pieces instead of sessions.
-starter      L3-2   fail
+starter       L3-2   fail  wrong_results
 # shortgap: sessions, with a pause that is too short.
-shortgap     L3-2   fail
-final        L3-2   pass
+shortgap      L3-2   fail  wrong_results
+final         L3-2   pass
 # starter: drops every event that comes more than 2 s late.
-starter      L3-4   fail
+starter       L3-4   fail  wrong_results
 # bigbound: right in the end, and half a minute behind.
-bigbound     L3-4   fail
-final        L3-4   pass
-starter      unit   fail
-final        unit   pass
+bigbound      L3-4   fail  result_delay_seconds
+final         L3-4   pass
+starter       unit   fail
+final         unit   pass

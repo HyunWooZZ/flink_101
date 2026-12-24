@@ -1,0 +1,15 @@
+# variant    quest  want  misses
+# starter: loses matches that cross a window's border.
+starter       L8-2   fail  missing_results
+# short: an interval of 20 s; longer matches are lost.
+short         L8-2   fail  missing_results
+final         L8-2   pass
+# starter: forgets the rules in a crash, and applies them too early.
+starter       L8-4   fail  unexpected_results
+# newest: applies a rule as soon as it arrives.
+newest        L8-4   fail  unexpected_results
+# field: judges by time, and forgets the rules in a crash.
+field         L8-4   fail  missing_results
+final         L8-4   pass
+starter       unit   fail
+final         unit   pass

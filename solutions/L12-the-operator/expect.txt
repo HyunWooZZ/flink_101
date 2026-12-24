@@ -1,0 +1,7 @@
+# variant     quest  want  misses
+# starter: every release starts from nothing.
+starter       L12-2  fail  restored_from_checkpoint
+final         L12-2  pass
+# noha: releases keep the state, and a dead JobManager loses it.
+noha          L12-4  fail  restored_from_checkpoint
+final         L12-4  pass

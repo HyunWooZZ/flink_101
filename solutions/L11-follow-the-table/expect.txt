@@ -1,0 +1,9 @@
+# variant       quest   want  misses
+# starter: no checkpoints, so no commits.
+starter       L11-2  fail  mismatched_rows
+# append: commits, and has no key to replace a row by.
+append        L11-2  fail  mismatched_rows
+nocheckpoint  L11-2  fail  mismatched_rows
+final         L11-2  pass
+nocheckpoint  L11-4  fail  mismatched_rows
+final         L11-4  pass

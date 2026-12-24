@@ -1,0 +1,40 @@
+# Runs the job of this level as an application cluster of its own.
+#
+# quest replaces IMAGE with an image that has the job's jar in it, and ARGS
+# with the job's arguments. For the release it applies this file again, with a
+# new image. The deployment must keep the name player-totals.
+apiVersion: flink.apache.org/v1beta1
+kind: FlinkDeployment
+metadata:
+  name: player-totals
+spec:
+  image: IMAGE
+  imagePullPolicy: IfNotPresent
+  flinkVersion: v2_2
+  serviceAccount: flink
+  flinkConfiguration:
+    taskmanager.numberOfTaskSlots: "2"
+    # The lab's object storage, for everything that must outlive a pod.
+    s3.endpoint: http://rustfs:9000
+    s3.path.style.access: "true"
+    s3.access-key: quest
+    s3.secret-key: questquest
+    execution.checkpointing.interval: 5s
+    execution.checkpointing.dir: s3://flink/player-totals/checkpoints
+    execution.checkpointing.savepoint-dir: s3://flink/player-totals/savepoints
+  podTemplate:
+    spec:
+      containers:
+        - name: flink-main-container
+          env:
+            - {name: ENABLE_BUILT_IN_PLUGINS, value: flink-s3-fs-hadoop-2.2.2.jar}
+  jobManager:
+    resource: {memory: 1100m, cpu: 0.2}
+  taskManager:
+    resource: {memory: 1536m, cpu: 0.3}
+  job:
+    jarURI: local:///opt/flink/usrlib/job.jar
+    entryClass: job.PlayerTotals
+    args: ARGS
+    parallelism: 2
+    upgradeMode: savepoint

@@ -1,10 +1,10 @@
-# variant    quest  want
+# variant    quest  want  misses
 # starter: at least once: a crash writes some receipts again.
-starter      L6-2   fail
+starter       L6-2   fail  duplicate_results
 # timeout: asks for a longer transaction than the broker allows.
-timeout      L6-2   fail
-final        L6-2   pass
+timeout       L6-2   fail
+final         L6-2   pass
 # slow: one receipt each, and a checkpoint interval too late.
-slow         L6-4   fail
-final        L6-4   pass
-final        unit   pass
+slow          L6-4   fail  result_delay_seconds
+final         L6-4   pass
+final         unit   pass

@@ -1,0 +1,8 @@
+# variant     quest  want  misses
+# starter: 640 MB of profiles on 600 MB of heap.
+starter       L14-2  fail  restarts
+# full: state on disk, and every checkpoint uploads all of it.
+full          L14-2  fail  checkpoint_mb
+final         L14-2  pass
+full          L14-4  fail  checkpoint_mb
+final         L14-4  pass

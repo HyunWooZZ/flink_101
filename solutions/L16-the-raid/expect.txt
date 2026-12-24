@@ -1,0 +1,9 @@
+# variant     quest  want  misses
+# starter: the starter code of the levels; it must come first, because final
+# replaces those jobs.
+starter       L16-1  fail  duplicate_results
+starter       L16-2  fail  missing_results
+starter       L16-3  fail  result_delay_seconds
+final         L16-1  pass
+final         L16-2  pass
+final         L16-3  pass

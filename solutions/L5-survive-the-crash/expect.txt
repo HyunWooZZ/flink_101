@@ -1,12 +1,12 @@
-# variant       quest   want
+# variant       quest   want  misses
 # starter: no checkpoints, totals in a field: the job fails with the machine.
-starter         L5-2    fail
+starter       L5-2   fail  completed
 # nocheckpoint: keyed state, but nothing ever saves it.
-nocheckpoint    L5-2    fail
+nocheckpoint  L5-2   fail  completed
 # nostate: the job comes back, and every total starts again from zero.
-nostate         L5-2    fail
-final           L5-2    pass
+nostate       L5-2   fail  wrong_results
+final         L5-2   pass
 # slow: right, but the first crash comes before the first checkpoint.
-slow            L5-4    fail
-final           L5-4    pass
-final           unit    pass
+slow          L5-4   fail  restored_from_checkpoint
+final         L5-4   pass
+final         unit   pass

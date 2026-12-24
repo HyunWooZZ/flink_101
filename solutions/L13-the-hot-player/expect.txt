@@ -1,0 +1,7 @@
+# variant     quest  want  misses
+# starter: one write per event.
+starter       L13-2  fail  result_delay_seconds
+final         L13-2  pass
+# buffer: few writes, and what it holds back is lost: at the end, and in a crash.
+buffer        L13-4  fail  wrong_results
+final         L13-4  pass

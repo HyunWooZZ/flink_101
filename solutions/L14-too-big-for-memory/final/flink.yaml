@@ -1,0 +1,7 @@
+# Flink options for this level's job, one per line. quest passes them along
+# when it submits the job; they win over the cluster's (k8s/flink.yaml).
+
+execution.checkpointing.interval: 10s
+
+state.backend.type: rocksdb
+execution.checkpointing.incremental: true

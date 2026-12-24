@@ -1,0 +1,10 @@
+# variant    quest  want  misses
+# starter: one question at a time.
+starter       L9-2   fail  missing_results
+noretry       L9-2   pass
+final         L9-2   pass
+# noretry: every failed request restarts the job.
+noretry       L9-4   fail  restarts
+final         L9-4   pass
+starter       unit   fail
+final         unit   pass

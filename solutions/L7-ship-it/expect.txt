@@ -1,11 +1,11 @@
-# variant    quest  want
+# variant    quest  want  misses
 # starter: no uid, and a renamed field.
-starter      L7-2   fail
+starter       L7-2   fail  completed
 # nouid: Flink cannot find the owner of the state.
-nouid        L7-2   fail
+nouid         L7-2   fail  completed
 # renamed: starts without an error, and every count begins again.
-renamed      L7-2   fail
-final        L7-2   pass
-renamed      L7-4   fail
-final        L7-4   pass
-final        unit   pass
+renamed       L7-2   fail  wrong_results
+final         L7-2   pass
+renamed       L7-4   fail  wrong_results
+final         L7-4   pass
+final         unit   pass

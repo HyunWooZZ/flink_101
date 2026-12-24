@@ -1,0 +1,11 @@
+# variant    quest  want  misses
+# starter: everybody is first.
+starter       L10-2  fail  missing_results
+# noties: three places, and equal sums in the wrong order.
+noties        L10-2  fail  wrong_results
+final         L10-2  pass
+# starter: a plain join: old purchases get the new tier.
+starter       L10-4  fail  wrong_results
+# noidle: the right join, and it waits for a silent table.
+noidle        L10-4  fail  missing_results
+final         L10-4  pass
