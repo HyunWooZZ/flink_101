@@ -19,6 +19,8 @@ L8-two-streams L8-2,unit
 L8-two-streams L8-4
 L11-follow-the-table L11-2
 L11-follow-the-table L11-4
+L12-the-operator L12-2
+L12-the-operator L12-4
 L14-too-big-for-memory L14-2
 L14-too-big-for-memory L14-4
 L16-the-raid L16-1
