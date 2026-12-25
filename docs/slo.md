@@ -16,6 +16,7 @@ Each level has an **SLA**: a promise Partition Studio made to another team. Each
 | `missing_columns` | Columns the readers need and the results lack |
 | `result_delay_seconds` | The slowest result: from the moment everything it depends on had reached Kafka, to the moment a reader of committed data could see it right |
 | `restored_from_checkpoint` | How often the job continued from a checkpoint or savepoint |
+| `started_over` | How often a crash or a release made the job begin from nothing, although it had state |
 | `completed_checkpoints`, `failed_checkpoints` | Counted by the JobManager |
 | `state_mb` | The size of the job's state in the last checkpoint |
 | `checkpoint_mb` | What a typical checkpoint uploaded (the median of the last five). Incremental checkpoints upload less than the state |

@@ -63,6 +63,7 @@ game servers (quest) ─▶ Kafka ─▶ the learner's job (Flink on k3s) ─▶
 | Two variants that look like one file | same size, checked out in the same second: Gradle played the variant before again, and CI judged the wrong code | copy variants by content and with new times |
 | Luck | Flink takes the first checkpoint at a random moment within the interval, so a long interval sometimes passed L5-4 | grade the number of checkpoints too |
 | A CPU share that is also a limit | with `cpu: 0.2` in a FlinkDeployment, the JobManager needed three minutes to start, and the next failure came before the job was back | give each pod a whole core |
+| Restores that prove nothing | without high availability, a job began from nothing after a crash, later restored its own new checkpoint, and reached the number of restores that L12-4 asked for | an SLI for exactly that: `started_over` |
 | Processing time in tests | when a test's input ends, windows by processing time do not fire | such a level (L13) has no unit test and is verified in the lab only |
 
 ## 6. Where it runs
