@@ -2,11 +2,12 @@
 
 As of 2026-12-25. All 16 levels are playable and **verified**: CI played each one in the real lab, starter code and wrong variants failed on the SLO they are meant to miss, and the reference solution passed.
 
+Both runs played commit `9dd46db` with the solutions at `3bbc397`:
+
 | What | Result | Run |
 |---|---|---|
-| every level, first time | 28 of 28 jobs passed | [51674159251](https://github.com/HyunWooZZ/flink_101/actions/runs/51674159251) |
-| every level, second time, same commit | 27 of 28 passed. L14-2's reference solution uploaded 271 MB in one checkpoint, and the target was 200 MB | [51674168148](https://github.com/HyunWooZZ/flink_101/actions/runs/51674168148) |
-| L14 with a target of 500 MB, three times | 6 of 6 jobs passed | [51678530247](https://github.com/HyunWooZZ/flink_101/actions/runs/51678530247), [51678539661](https://github.com/HyunWooZZ/flink_101/actions/runs/51678539661), [51678544198](https://github.com/HyunWooZZ/flink_101/actions/runs/51678544198) |
+| every level, first time | 28 of 28 jobs passed | [51708201834](https://github.com/HyunWooZZ/flink_101/actions/runs/51708201834) |
+| every level, second time | 27 of 28 passed. In L16-2's job the lab did not start (Kubernetes' API server never became ready), so nothing was graded; it passed when it was run again | [51712199185](https://github.com/HyunWooZZ/flink_101/actions/runs/51712199185) |
 
 Also checked in CI: the tools' unit tests, the docs build, and the guides' commands that `scripts/lab-smoke.sh` runs.
 
