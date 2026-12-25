@@ -2,14 +2,19 @@
 
 As of 2026-12-25. All 16 levels are playable and **verified**: CI played each one in the real lab, starter code and wrong variants failed on the SLO they are meant to miss, and the reference solution passed.
 
-Both runs played commit `9dd46db` with the solutions at `3bbc397`:
+The runs after the bosses got new demands and L7-6, L8-6, and L16-5 were added:
 
-| What | Result | Run |
-|---|---|---|
-| every level, first time | 28 of 28 jobs passed | [51708201834](https://github.com/HyunWooZZ/flink_101/actions/runs/51708201834) |
-| every level, second time | 27 of 28 passed. In L16-2's job the lab did not start (Kubernetes' API server never became ready), so nothing was graded; it passed when it was run again | [51712199185](https://github.com/HyunWooZZ/flink_101/actions/runs/51712199185) |
+| What | Commit | Result | Run |
+|---|---|---|---|
+| every level but L11 | `0e29c5f` | 30 of 31 jobs passed. In L13-4's job the lab did not start, so nothing was graded | [51726688093](https://github.com/HyunWooZZ/flink_101/actions/runs/51726688093) |
+| L13-4 again, with a lab that tries again when the API server restarts | `e215995` | passed | [51727462991](https://github.com/HyunWooZZ/flink_101/actions/runs/51727462991) |
+| L11 | `26e9c01` | passed | [51727404571](https://github.com/HyunWooZZ/flink_101/actions/runs/51727404571) |
 
 Also checked in CI: the tools' unit tests, the docs build, and the guides' commands that `scripts/lab-smoke.sh` runs.
+
+## Known problems
+
+- **L11-4 can fail a right job, rarely.** In one of about 20 plays, a player who was deleted in the first second of the copy stayed in the Iceberg table. 18 plays in a row of the reference solution were right after that ([1](https://github.com/HyunWooZZ/flink_101/actions/runs/51724618615), [2](https://github.com/HyunWooZZ/flink_101/actions/runs/51724621848), [3](https://github.com/HyunWooZZ/flink_101/actions/runs/51724625009)). The cause is not known; it looks like Flink CDC's snapshot and not like the job.
 
 ## Not checked yet
 
