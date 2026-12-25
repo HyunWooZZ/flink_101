@@ -23,13 +23,15 @@ L10-4:
   hints:
     - "There are two problems, one after the other: a plain join answers with today's tier, and the join that does it right first answers nothing at all."
     - "SQL has words for 'as it was at that time': FOR SYSTEM_TIME AS OF. https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/dev/table/sql/queries/joins/#temporal-joins"
-    - "Now the output is empty until the upgrade. The join waits for the smaller watermark of its two inputs, and one of them has been silent since the start. L2 had the same problem; the SQL option is table.exec.source.idle-timeout."
-    - "Any solution must keep the versions of a player's tier apart by valid_from, look a purchase up by its own event_time, and keep time moving while the profiles are silent. In SQL: SET 'table.exec.source.idle-timeout' = '2s'; and JOIN profiles FOR SYSTEM_TIME AS OF e.event_time AS p ON ..."
+    - "Now the output is empty until the upgrade. The join waits for the smaller watermark of its two inputs, and one of them has been silent since the start. L2 had the same problem; the option of a table is scan.watermark.idle-timeout."
+    - "Any solution must keep the versions of a player's tier apart by valid_from, look a purchase up by its own event_time, and keep time moving while the profiles are silent. In SQL: 'scan.watermark.idle-timeout' = '2s' in the options of profiles, and LEFT JOIN profiles FOR SYSTEM_TIME AS OF e.event_time AS p ON ..."
   review: |
     The temporal join keeps the versions of each player's row and looks every purchase up in the
     version of its time. For that it must be sure that no older version is still to come, which is
     what the watermark of profiles says. A silent table says nothing, so you have to tell Flink
     that silence means "nothing changed". The promise behind it: changes arrive before they hold.
+    LEFT JOIN, because marketing asked for every purchase: JOIN would drop those of players without
+    a profile, and nobody would notice.
 
 L10-5:
   review: |

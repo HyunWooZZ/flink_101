@@ -109,6 +109,9 @@ start() {
 # rendered into k8s/operator.yaml (scripts/render-operator.sh), without its
 # admission webhook: that one needs cert-manager, which the lab has no use for.
 start_operator() {
+  # The keys of the object storage, for the applications (L12's deployment.yaml).
+  k create secret generic storage-keys --from-literal=access-key="$S3_KEY" --from-literal=secret-key="$S3_SECRET" \
+    --dry-run=client -o yaml | kubectl_apply -f -
   if ! k get deployment flink-kubernetes-operator >/dev/null 2>&1; then
     # Server-side: the CRDs are too big for the annotation that client-side
     # apply keeps.

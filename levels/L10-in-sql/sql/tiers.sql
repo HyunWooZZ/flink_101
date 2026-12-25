@@ -1,6 +1,8 @@
 -- Every purchase with the tier its player had at that moment, for marketing.
 -- quest runs this script as one job.
 
+SET 'execution.checkpointing.interval' = '5s';
+
 CREATE TABLE game_events (
   event_id    STRING,
   event_type  STRING,
