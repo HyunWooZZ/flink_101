@@ -1,6 +1,8 @@
 -- The three players who spent most in every 10 seconds, for live ops.
 -- quest runs this script as one job.
 
+SET 'execution.checkpointing.interval' = '5s';
+
 CREATE TABLE game_events (
   event_type  STRING,
   player_id   STRING,
@@ -13,6 +15,7 @@ CREATE TABLE game_events (
   'properties.bootstrap.servers' = 'kafka:9092',
   'properties.group.id' = 'leaderboard',
   'scan.startup.mode' = 'earliest-offset',
+  'scan.watermark.idle-timeout' = '5s',
   'format' = 'json',
   'json.timestamp-format.standard' = 'ISO-8601',
   'json.ignore-parse-errors' = 'true'
