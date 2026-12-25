@@ -17,8 +17,6 @@ spec:
     # The lab's object storage, for everything that must outlive a pod.
     s3.endpoint: http://rustfs:9000
     s3.path.style.access: "true"
-    s3.access-key: quest
-    s3.secret-key: questquest
     # The lab notices a dead machine sooner than Flink does by default.
     heartbeat.interval: "3000"
     heartbeat.timeout: "15000"
@@ -35,12 +33,21 @@ spec:
         - name: flink-main-container
           env:
             - {name: ENABLE_BUILT_IN_PLUGINS, value: flink-s3-fs-hadoop-2.2.2.jar}
-  # cpu is what a pod asks for and also the most it gets: with 0.2, a JVM
-  # needs minutes to start.
+            # The storage's keys come from a Secret of the lab. In
+            # flinkConfiguration, everybody who may look at this resource, or
+            # at the operator's log, could read them.
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom: {secretKeyRef: {name: storage-keys, key: access-key}}
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: storage-keys, key: secret-key}}
+  # Without limits, what a pod asks for is also the most it gets: with a cpu of
+  # 0.2, a JVM needs minutes to start.
   jobManager:
-    resource: {memory: 1100m, cpu: 1}
+    resources:
+      requests: {memory: 1100Mi, cpu: "1"}
   taskManager:
-    resource: {memory: 1536m, cpu: 1}
+    resources:
+      requests: {memory: 1536Mi, cpu: "1"}
   job:
     jarURI: local:///opt/flink/usrlib/job.jar
     entryClass: job.PlayerTotals

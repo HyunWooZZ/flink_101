@@ -1,6 +1,6 @@
 # L12 · The Operator
 
-> 📖 Read first: *Stream Processing with Apache Flink*, chapter 9 (deployment modes, highly available setups) and chapter 10, then the Flink Kubernetes Operator's [Job management](https://nightlies.apache.org/flink/flink-kubernetes-operator-docs-main/docs/custom-resource/job-management/)
+> 📖 Read first: *Stream Processing with Apache Flink*, chapter 9 (deployment modes, highly available setups) and chapter 10, then the Flink Kubernetes Operator's [Job management](https://nightlies.apache.org/flink/flink-kubernetes-operator-docs-release-1.16/docs/managing/job-management/)
 > 🎯 Quests: L12-1 🟢 · L12-2 🔵 · L12-3 🗺️ · L12-4 💀 · L12-5 🧠
 > ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
 
@@ -35,11 +35,11 @@ A `FlinkDeployment` describes the cluster and the job you **want**: image, resou
 | `last-state` | stop, start from the newest checkpoint | high availability, or a job whose checkpoints can still be asked for |
 | `stateless` | stop, start from nothing | nothing |
 
-All but the last need checkpoints that outlive the pods.
+All but the last need checkpoints that outlive the pods. If the job is too sick for a savepoint, `savepoint` falls back to the newest checkpoint, but only with high availability.
 
 ### 4. When a release is bad
 
-A new version that cannot start leaves you without a job. The operator can go back to the last stable version by itself (`kubernetes.operator.deployment.rollback.enabled`). With `FlinkBlueGreenDeployment`, the new version runs next to the old one until it has proven itself. And a `FlinkStateSnapshot` takes a savepoint on demand or on a schedule: the one you will want on the day the state itself is wrong.
+A new version that cannot start leaves you without a job. The operator can go back to the last stable version by itself (`kubernetes.operator.deployment.rollback.enabled`, which needs high availability). With `FlinkBlueGreenDeployment`, the new version runs next to the old one until it has proven itself. And a `FlinkStateSnapshot` takes a savepoint on demand or on a schedule: the one you will want on the day the state itself is wrong.
 
 ### 5. High availability
 
