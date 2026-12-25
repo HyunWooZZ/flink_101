@@ -4,7 +4,10 @@ K3D_VERSION := v5.9.0
 
 ## tools: install k3d if missing (kubectl comes with the dev container)
 tools:
-	@command -v k3d >/dev/null || curl -sSfL https://raw.githubusercontent.com/k3d-io/k3d/$(K3D_VERSION)/install.sh | TAG=$(K3D_VERSION) bash
+	@command -v k3d >/dev/null || { \
+	  curl -sSfL --retry 6 --retry-all-errors -o /tmp/install-k3d.sh https://raw.githubusercontent.com/k3d-io/k3d/$(K3D_VERSION)/install.sh \
+	  && for try in 1 2 3; do TAG=$(K3D_VERSION) bash /tmp/install-k3d.sh && break; sleep 10; done; }
+	@command -v k3d >/dev/null || { echo "k3d could not be installed; try again in a minute" >&2; exit 1; }
 
 ## up: create the lab: k3s with Flink, Kafka, and object storage
 up: tools
