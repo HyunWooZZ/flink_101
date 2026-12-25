@@ -35,7 +35,7 @@ The choice is configuration. The job's code is the same, and a canonical savepoi
 
 ### 3. Incremental checkpoints
 
-RocksDB writes sorted files and never changes them; it only merges old ones into new ones from time to time. So a checkpoint can be a list of files, and only files that the bucket does not have yet need to be uploaded. That is `execution.checkpointing.incremental`. The state is 1.1 GB, and a checkpoint uploads a few dozen megabytes. When RocksDB merges, one is bigger for a moment.
+RocksDB writes sorted files and never changes them; it only merges old ones into new ones from time to time. So a checkpoint can be a list of files, and only files that the bucket does not have yet need to be uploaded. That is `execution.checkpointing.incremental`. The state is 1.1 GB, and a checkpoint uploads a few dozen megabytes. When RocksDB merges, one is bigger for a moment: in the lab, between 3 and 270 MB.
 
 ### 4. State that lives elsewhere
 
