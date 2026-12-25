@@ -19,7 +19,7 @@ import studio.Studio;
 public class PlayerProfiles {
 
     /** The size of a player's match history. */
-    static final int HISTORY_BYTES = 64 * 1024;
+    static final int HISTORY_BYTES = 112 * 1024;
 
     /** A row of studio.player_profiles. */
     public static class Profile {

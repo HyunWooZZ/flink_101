@@ -6,7 +6,7 @@
 
 ## The story
 
-Matchmaking wants everything the studio knows about a player next to the stream: 64 kilobytes of match history each. On the test system with fifty players the job was perfect. Tonight ten thousand come, and it dies after half a minute, comes back, and dies again. The code is right. It is the place where the state lives that is too small.
+Matchmaking wants everything the studio knows about a player next to the stream: 112 kilobytes of match history each. On the test system with fifty players the job was perfect. Tonight ten thousand come, and it dies after half a minute, comes back, and dies again. The code is right. It is the place where the state lives that is too small.
 
 In this level you change only `flink.yaml`: options that quest passes along with the job.
 
@@ -18,7 +18,7 @@ In this level you change only `flink.yaml`: options that quest passes along with
 
 | | MB | For |
 |---|---|---|
-| task heap | 290 | your objects, and state with the HashMap backend |
+| task heap | 300 | your objects, and state with the HashMap backend |
 | managed memory | 435 | RocksDB's caches and buffers, sorting in batch jobs |
 | network | 110 | buffers between tasks |
 | framework, metaspace, overhead | 700 | Flink itself, classes, threads, native memory |
@@ -35,7 +35,7 @@ The choice is configuration. The job's code is the same, and a canonical savepoi
 
 ### 3. Incremental checkpoints
 
-RocksDB writes sorted files and never changes them; it only merges old ones into new ones from time to time. So a checkpoint can be a list of files, and only files that the bucket does not have yet need to be uploaded. That is `execution.checkpointing.incremental`. The state is 600 MB, and a checkpoint uploads a few. When RocksDB merges, one is bigger for a moment.
+RocksDB writes sorted files and never changes them; it only merges old ones into new ones from time to time. So a checkpoint can be a list of files, and only files that the bucket does not have yet need to be uploaded. That is `execution.checkpointing.incremental`. The state is 1.1 GB, and a checkpoint uploads a few dozen megabytes. When RocksDB merges, one is bigger for a moment.
 
 ### 4. State that lives elsewhere
 

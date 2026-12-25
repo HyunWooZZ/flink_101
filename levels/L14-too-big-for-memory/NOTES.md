@@ -5,7 +5,7 @@
 
 ## L14-1 Prediction
 
-> A TaskManager of the lab has 1,536 MB. How much of that is heap for your state, and how many profiles of 64 KB fit?
+> A TaskManager of the lab has 1,536 MB. How much of that is heap for your state, and how many profiles of 112 KB fit?
 
 ## L14-1 Observation
 
@@ -21,7 +21,7 @@
 
 ## L14-4 Prediction
 
-> The new TaskManager is empty. Where does its half of 600 MB come from, and how long will that take?
+> The new TaskManager is empty. Where does its half of 1.1 GB come from, and how long will that take?
 
 ## L14-4 Retrospective
 
@@ -33,7 +33,7 @@
 
 ## L14-5 Quiz 2
 
-> An incremental checkpoint uploads 5 MB of 600 MB of state. What must not be deleted, and who takes care of it?
+> An incremental checkpoint uploads 20 MB of 1.1 GB of state. What must not be deleted, and who takes care of it?
 
 ## L14-5 Quiz 3
 

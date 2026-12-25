@@ -130,6 +130,11 @@ quests:
         target: 3
         unit: times
         why: Each of the three crashes must cost seconds, not the whole evening.
+      - sli: completed_checkpoints
+        op: ">="
+        target: 12
+        unit: checkpoints
+        why: A crash costs what came after the newest checkpoint, so that one must never be old. Flink takes the first one at a random moment within the interval; a long interval only passes by luck.
       - sli: result_delay_seconds
         op: "<="
         target: 40

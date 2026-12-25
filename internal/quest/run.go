@@ -362,7 +362,9 @@ func (p *play) args(ctx context.Context) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		args = append(args, "--sql", string(b))
+		// A script starts with a comment, and Flink's ParameterTool takes a
+		// value that starts with "--" for the next option's name.
+		args = append(args, "--sql", "\n"+string(b))
 	}
 	return append(args, run.Args...), nil
 }

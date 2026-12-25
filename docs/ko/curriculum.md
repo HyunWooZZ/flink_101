@@ -37,7 +37,7 @@
 |---|---|---|---|---|
 | [L12 The Operator](../levels/L12-the-operator.md) | 9, 10장 | 애플리케이션 클러스터, 업그레이드 모드, 고가용성 | 배포할 때마다 처음부터 시작한다 | JobManager가 죽고, 이어서 배포가 나간다 |
 | [L13 The Hot Player](../levels/L13-the-hot-player.md) | 10장 | 백프레셔, 스큐, 사전 집계, unaligned checkpoint | 이벤트마다 한 번씩 쓰는데 세 명이 대부분을 보낸다 | 이벤트의 90%가 세 명에게서 오고 크래시도 난다 |
-| [L14 Too Big for Memory](../levels/L14-too-big-for-memory.md) | 7, 10장 | 메모리 구조, RocksDB와 ForSt, 증분 체크포인트 | 힙 600MB에 상태 640MB를 둔다 | 모든 상태를 가지고 1분 안에 복구한다 |
+| [L14 Too Big for Memory](../levels/L14-too-big-for-memory.md) | 7, 10장 | 메모리 구조, RocksDB와 ForSt, 증분 체크포인트 | 힙 870MB에 상태 1.1GB를 둔다 | 모든 상태를 가지고 1분 안에 복구한다 |
 | [L15 Three Times the Traffic](../levels/L15-three-times-the-traffic.md) | 3, 10장 | 병렬도, key group, 어댑티브 스케줄러 | 태스크 두 개에 묶여 있다 | 잡이 도는 중에 머신이 추가된다 |
 
 ## 최종 레이드
