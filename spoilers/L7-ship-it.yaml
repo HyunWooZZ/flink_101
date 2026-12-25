@@ -1,0 +1,39 @@
+# Spoilers: the hints and reviews of every quest in this level.
+# `quest hint` opens one hint at a time; `quest show` prints the review once a
+# quest is passed.
+
+L7-1:
+  review: |
+    Nothing is missing: the savepoint holds the offsets too, so the job read on where it had
+    stopped. The minute of silence became a small backlog.
+
+L7-2:
+  hints:
+    - "The first failure is loud: 'Cannot map checkpoint/savepoint state for operator'. Flink matches state to operators by ID. Where do the IDs of version 1 come from, and where do yours?"
+    - "The second one is silent. Compare the two Totals classes field by field, and remember that Flink knows fields by name. https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/dev/datastream/fault-tolerance/serialization/schema_evolution/"
+    - "Give your source, your counting operator, and your sink the same uid as in version 1; a filter has no state and needs none. In Totals, keep the field that version 1 wrote under its name, and only add new ones."
+  review: |
+    Operator IDs are the address of the state, and field names are the address inside it. Without
+    uid(), Flink derives IDs from the graph, so even a new filter moves every address after it. A
+    renamed field is a removed one and a new one: no error, and every count starts from zero.
+    That is why "it started" is not a test for a release. Compare results.
+
+L7-4:
+  hints:
+    - "If L7-2 passes, look at which of the three moments is slow, and which one loses its state."
+    - "The first crash is 15 seconds in and the release comes 25 seconds later. Is the job running again by then? Version 1 is not yours to change; version 2's recovery is."
+    - "Version 2 needs what version 1 has: checkpoints every few seconds. Its first one after the release is what the second crash goes back to."
+  review: |
+    A savepoint is a starting point, not a safety net: after the release, only the new version's own
+    checkpoints protect it. Keep the savepoint anyway. If version 2 turns out to be wrong, it is
+    the only way back to version 1, at the price of what happened since.
+
+L7-5:
+  review: |
+    1. Set the generated IDs by hand: setUidHash with the hash from the logs or the savepoint gives
+       the operator its old address. Then add uid() in the next release, for good.
+    2. They tie the bytes to one version of a class, cannot add or remove a field safely, and are
+       slow. POJOs and Avro know their fields and can evolve.
+    3. It lets a job start although some state in the savepoint has no operator any more. Right
+       after removing an operator on purpose; dangerous as a habit, because it also hides a
+       missing or changed uid.

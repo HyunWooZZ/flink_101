@@ -1,0 +1,128 @@
+id: L6
+act: 2
+title: One Receipt
+book: "Ch. 3 Architecture (state consistency), Ch. 8 Reading from and Writing to External Systems"
+guide: docs/levels/L6-one-receipt.md
+notes: NOTES.md
+
+sla: |
+  Our promise to the players, who get a mail for every row of studio.receipts:
+  - One purchase, one receipt: never none, never two, also when a machine dies.
+  - The receipt is there within 40 seconds.
+
+quests:
+  - id: L6-1
+    type: tutorial
+    title: See the other side of a commit
+    points: 10
+    goal: |
+      Read the output topic twice while the job writes it, once with everything and once with
+      committed data only, and compare. Commands are in the guide.
+    read: ["2. Two-phase commit"]
+    predict: ["L6-1 Prediction"]
+    answer: ["L6-1 Observation"]
+
+  - id: L6-2
+    type: mission
+    title: Two receipts for one sword
+    points: 30
+    goal: |
+      The job writes a receipt for every purchase, and a mail goes out for every receipt. When a
+      TaskManager crashes, some players get two. Every purchase must have exactly one receipt in the
+      topic, for readers of committed data.
+    read: ["1. Exactly once ends at the sink", "2. Two-phase commit", "3. The transaction's clock"]
+    predict: ["L6-2 Prediction"]
+    run:
+      program: levels/L6-one-receipt/job
+      topic: {name: game.events, partitions: 4}
+      output: {name: studio.receipts, partitions: 2}
+      parallelism: 2
+      events: 40000
+      rate: 800
+      seed: 62
+      timeout: 90s
+      drain_timeout: 90s
+      truth: receipts
+      mode: append
+    chaos:
+      - at: 25s
+        action: kill_taskmanager
+    slos:
+      - sli: missing_results
+        op: "<="
+        target: 0
+        unit: receipts
+        why: A player who paid and got nothing calls their bank.
+      - sli: duplicate_results
+        op: "<="
+        target: 0
+        unit: receipts
+        why: Two receipts look like two charges.
+      - sli: wrong_results
+        op: "<="
+        target: 0
+        unit: receipts
+        why: The receipt names the player and the amount.
+
+  - id: L6-3
+    type: exploration
+    title: The price of a commit
+    points: 20
+    goal: |
+      Run L6-2 with checkpoints every second, every five seconds, and every twenty, and compare the
+      slowest receipt. Then write down which of your studio's outputs need this, and which do not.
+    read: ["4. What it costs"]
+    answer: ["L6-3 Comparison"]
+
+  - id: L6-4
+    type: boss
+    title: Crash during the sale
+    points: 50
+    goal: |
+      Sale night: two TaskManager crashes and a JobManager crash while purchases pour in. One receipt
+      per purchase, and every one within 40 seconds.
+    read: ["2. Two-phase commit", "4. What it costs"]
+    predict: ["L6-4 Prediction"]
+    answer: ["L6-4 Retrospective"]
+    run:
+      program: levels/L6-one-receipt/job
+      topic: {name: game.events, partitions: 4}
+      output: {name: studio.receipts, partitions: 2}
+      parallelism: 2
+      events: 72000
+      rate: 800
+      seed: 64
+      timeout: 120s
+      drain_timeout: 120s
+      truth: receipts
+      mode: append
+    chaos:
+      - at: 14s
+        action: kill_taskmanager
+      - at: 40s
+        action: kill_jobmanager
+      - at: 72s
+        action: kill_taskmanager
+    slos:
+      - sli: missing_results
+        op: "<="
+        target: 0
+        unit: receipts
+        why: A player who paid and got nothing calls their bank.
+      - sli: duplicate_results
+        op: "<="
+        target: 0
+        unit: receipts
+        why: Two receipts look like two charges.
+      - sli: result_delay_seconds
+        op: "<="
+        target: 40
+        unit: s
+        why: The SLA promises the receipt within 40 seconds, crashes included.
+
+  - id: L6-5
+    type: quiz
+    title: Interview prep
+    points: 10
+    goal: Answer the three questions in NOTES.md in your own words, then compare with "Why this way? / Other options" in the guide.
+    answer: ["L6-5 Quiz 1", "L6-5 Quiz 2", "L6-5 Quiz 3"]

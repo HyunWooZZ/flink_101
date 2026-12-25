@@ -1,0 +1,43 @@
+# Spoilers: the hints and reviews of every quest in this level.
+# `quest hint` opens one hint at a time; `quest show` prints the review once a
+# quest is passed.
+
+L6-1:
+  review: |
+    A committed-only reader sees receipts in bursts, one per checkpoint. A reader of everything sees
+    them at once, and after a crash also those that were rolled back. "Exactly once" is a promise
+    to readers with isolation.level=read_committed, and to nobody else.
+
+L6-2:
+  hints:
+    - "Flink's state is right after a crash, and the topic is not part of Flink's state. Which record made it into the topic twice?"
+    - "The Kafka sink has a delivery guarantee, and EXACTLY_ONCE needs a name for its transactions. https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/connectors/datastream/kafka/#fault-tolerance"
+    - "If the job now fails at the start, read the exception: the broker allows transactions of at most 15 minutes (transaction.max.timeout.ms), and the sink asks for more. setProperty(\"transaction.timeout.ms\", ...) on the sink builder, below the broker's limit."
+    - "Any solution must do three things: write inside a transaction, commit it only when the checkpoint is complete, and find its own unfinished transactions again after a crash. setDeliveryGuarantee, setTransactionalIdPrefix, and a timeout the broker accepts are all it takes."
+  review: |
+    The sink writes into a Kafka transaction. The checkpoint stores that transaction's name, and
+    when the checkpoint is complete, the sink commits it. After a crash, a transaction named in the
+    checkpoint is committed again, and any other is aborted. So a receipt counts if, and only if,
+    the checkpoint that contains its purchase counts.
+
+L6-4:
+  hints:
+    - "A receipt is visible when its checkpoint is complete. What happens to the checkpoint that was running when the machine died?"
+    - "Slowest receipt = one checkpoint interval + the outage + one more interval. Which of them is yours to choose?"
+    - "Every few seconds is fine here: each commit costs a few small records in Kafka. Very short intervals make tiny transactions, and very long ones make every reader wait."
+  review: |
+    Crashes do not break the guarantee; they delay it. The interesting moment is between "the
+    checkpoint is complete" and "the transaction is committed": the new sink finds the name of the
+    transaction in its state and commits it, even if the old one did already.
+
+L6-5:
+  review: |
+    1. The barrier reaches the sink: it flushes its transaction and puts the name into its state
+       (phase one). The JobManager sees that every task has saved its state: the checkpoint is
+       complete. It tells the sink, which commits (phase two). A crash before the checkpoint is
+       complete aborts the transaction; a crash after it commits it again.
+    2. Kafka aborts a transaction that is open longer than its timeout. If the checkpoint that
+       names it was complete, the job comes back and finds its transaction gone: those results are
+       lost. Keep the timeout longer than any outage you want to survive.
+    3. Make the write idempotent: the event ID is the primary key, and writing it again changes
+       nothing. Or keep the job's progress in the same database transaction as the results.

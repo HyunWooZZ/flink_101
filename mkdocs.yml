@@ -32,8 +32,15 @@ validation:
   - How grading works: slo.md
   - Level map: curriculum.md
   - Design: design.md
+  - "Act 1: Time":
+      - levels/L1-first-job.md
+      - levels/L2-the-quiet-region.md
+      - levels/L3-sessions-and-stragglers.md
   - "Act 2: State":
+      - levels/L4-twice-and-never.md
       - levels/L5-survive-the-crash.md
+      - levels/L6-one-receipt.md
+      - levels/L7-ship-it.md
   - 한국어:
       - 레벨 맵: ko/curriculum.md
       - 설계: ko/design.md

@@ -1,0 +1,39 @@
+# Spoilers: the hints and reviews of every quest in this level.
+# `quest hint` opens one hint at a time; `quest show` prints the review once a
+# quest is passed.
+
+L2-1:
+  review: |
+    The watermark trails the newest event by the bound you chose, and each task shows the smallest
+    one of its inputs. It is a claim, not a measurement: "nothing older than this will come".
+
+L2-2:
+  hints:
+    - "Two things are missing: Flink does not know when an event happened, and the windows do not ask."
+    - "A WatermarkStrategy answers both 'when did it happen' (a timestamp assigner) and 'how late can events be' (bounded out-of-orderness). https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/dev/datastream/event-time/generating_watermarks/"
+    - "Pseudocode: WatermarkStrategy.<GameEvent>forBoundedOutOfOrderness(a bit more than 3 s).withTimestampAssigner((e, t) -> e.eventTime), and TumblingEventTimeWindows instead of TumblingProcessingTimeWindows."
+  review: |
+    The bound is a promise about your data. Three seconds of lateness needs a little more than
+    three seconds of patience, because an event also spends time in batches and on the network.
+    Everything beyond the bound would have been dropped without a word.
+
+L2-4:
+  hints:
+    - "The job is healthy, the traffic flows, and no window comes out. What are the windows waiting for?"
+    - "A task's watermark is the smallest one of its partitions. A partition without events never moves its own. Look for idleness in the watermark documentation."
+    - "Add withIdleness(a few seconds) to the strategy: a partition that has been silent that long no longer holds time back. How few seconds can you afford, and how many does the SLO leave you?"
+  review: |
+    One silent partition stops time for the whole job, because Flink cannot tell "nothing
+    happened" from "it is still coming". Idleness is your answer to that question. Too short, and
+    a slow partition is taken for a silent one: its events come late and are dropped. Too long,
+    and every maintenance stops the dashboard for that long.
+
+L2-5:
+  review: |
+    1. It pushes that partition's watermark six hours ahead. If it is the slowest input's, windows
+       close early and every honest event is late. Drop or clamp timestamps from the future
+       before the watermark sees them.
+    2. Drop it (the default), keep the window's state longer and correct the result
+       (allowedLateness), or send it to a side output and deal with it elsewhere (L3).
+    3. When the result is about the job and not about the world: rate limits, timeouts,
+       monitoring how fast you process. It is also the only clock that never waits.

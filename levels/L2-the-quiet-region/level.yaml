@@ -1,0 +1,138 @@
+id: L2
+act: 1
+title: The Quiet Region
+book: "Ch. 2 Fundamentals (time semantics), Ch. 6 Time-Based and Window Operators"
+guide: docs/levels/L2-the-quiet-region.md
+notes: NOTES.md
+
+sla: |
+  Our promise to live ops, who watch studio.events_per_window during events:
+  - Every 10-second window shows exactly how many events of each type happened in it.
+  - A window is on the dashboard at most 15 seconds after its last event reached Kafka, whatever
+    happens in one region.
+
+quests:
+  - id: L2-1
+    type: tutorial
+    title: Watch the watermark
+    points: 10
+    goal: |
+      Run the job, look at the watermark of every task in the web UI, and compare it with the clock
+      on the wall. Commands are in the guide.
+    read: ["1. Two clocks", "2. The watermark"]
+    predict: ["L2-1 Prediction"]
+    answer: ["L2-1 Observation"]
+
+  - id: L2-2
+    type: mission
+    title: Count when it happened
+    points: 30
+    goal: |
+      The dashboard counts events in the window in which they arrived, and one event in five arrives
+      up to 3 seconds late. Every window must show what happened in it.
+    read: ["1. Two clocks", "2. The watermark", "3. Windows"]
+    predict: ["L2-2 Prediction"]
+    steps:
+      - id: a
+        title: Tell Flink when each event happened, and how late events can be
+        slos: [missing_results]
+      - id: b
+        title: Put events into windows by that time
+        slos: [wrong_results]
+    run:
+      program: levels/L2-the-quiet-region/job
+      topic: {name: game.events, partitions: 4}
+      output: {name: studio.events_per_window, partitions: 1}
+      parallelism: 2
+      events: 30000
+      rate: 500
+      seed: 22
+      late_ratio: 0.2
+      late_max_delay_ms: 3000
+      timeout: 90s
+      drain_timeout: 30s
+      truth: windows
+      mode: upsert
+      window: 10s
+      grace: 10s
+    slos:
+      - sli: missing_results
+        op: "<="
+        target: 0
+        unit: windows
+        why: Every closed window belongs on the dashboard.
+      - sli: wrong_results
+        op: "<="
+        target: 0
+        unit: windows
+        why: Live ops decides by these numbers.
+      - sli: result_delay_seconds
+        op: "<="
+        target: 15
+        unit: s
+        why: The SLA promises a window 15 seconds after its last event.
+
+  - id: L2-3
+    type: exploration
+    title: How long to wait?
+    points: 20
+    goal: |
+      Run L2-2 with bounds of 0, 1, 4, and 12 seconds, and compare how many windows are wrong and how
+      late the results are.
+    read: ["2. The watermark"]
+    answer: ["L2-3 Comparison"]
+
+  - id: L2-4
+    type: boss
+    title: A region goes quiet
+    points: 50
+    goal: |
+      Twenty seconds into the evening, a region's servers go down for maintenance, and one partition
+      of the topic gets nothing any more. The other players play on. The dashboard must stay right and
+      on time.
+    read: ["4. The slowest partition sets the time"]
+    predict: ["L2-4 Prediction"]
+    answer: ["L2-4 Retrospective"]
+    run:
+      program: levels/L2-the-quiet-region/job
+      topic: {name: game.events, partitions: 4}
+      output: {name: studio.events_per_window, partitions: 1}
+      parallelism: 2
+      events: 40000
+      rate: 500
+      seed: 24
+      late_ratio: 0.2
+      late_max_delay_ms: 3000
+      timeout: 120s
+      drain_timeout: 40s
+      truth: windows
+      mode: upsert
+      window: 10s
+      grace: 15s
+    chaos:
+      - at: 20s
+        action: set_dials
+        dials: {quiet_partition: 1}
+    slos:
+      - sli: missing_results
+        op: "<="
+        target: 0
+        unit: windows
+        why: One quiet region must not stop the dashboard for everybody else.
+      - sli: wrong_results
+        op: "<="
+        target: 0
+        unit: windows
+        why: Live ops decides by these numbers.
+      - sli: result_delay_seconds
+        op: "<="
+        target: 15
+        unit: s
+        why: The SLA promises 15 seconds, whatever happens in one region.
+
+  - id: L2-5
+    type: quiz
+    title: Interview prep
+    points: 10
+    goal: Answer the three questions in NOTES.md in your own words, then compare with "Why this way? / Other options" in the guide.
+    answer: ["L2-5 Quiz 1", "L2-5 Quiz 2", "L2-5 Quiz 3"]

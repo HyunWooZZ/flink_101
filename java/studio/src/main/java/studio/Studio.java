@@ -30,6 +30,17 @@ public final class Studio {
                 .build();
     }
 
+    /** Reads the fraud team's rules from {@code --rules}, from the beginning, and waits for new ones. */
+    public static KafkaSource<Rule> rules(ParameterTool args) {
+        return KafkaSource.<Rule>builder()
+                .setBootstrapServers(args.getRequired("brokers"))
+                .setTopics(args.getRequired("rules"))
+                .setGroupId(args.get("group", "quest") + "-rules")
+                .setStartingOffsets(OffsetsInitializer.earliest())
+                .setValueOnlyDeserializer(new RuleSchema())
+                .build();
+    }
+
     /**
      * Writes results to {@code --output} as JSON, at least once. The key decides the partition, so
      * all versions of a result stay in order.
@@ -69,6 +80,25 @@ public final class Studio {
         @Override
         public TypeInformation<GameEvent> getProducedType() {
             return TypeInformation.of(GameEvent.class);
+        }
+    }
+
+    private static final class RuleSchema implements DeserializationSchema<Rule> {
+        private static final long serialVersionUID = 1;
+
+        @Override
+        public Rule deserialize(byte[] message) throws IOException {
+            return Json.rule(message);
+        }
+
+        @Override
+        public boolean isEndOfStream(Rule next) {
+            return false;
+        }
+
+        @Override
+        public TypeInformation<Rule> getProducedType() {
+            return TypeInformation.of(Rule.class);
         }
     }
 

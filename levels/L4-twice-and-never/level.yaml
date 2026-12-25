@@ -1,0 +1,141 @@
+id: L4
+act: 2
+title: Twice and Never
+book: "Ch. 6 Process Functions, Ch. 7 Stateful Operators and Applications"
+guide: docs/levels/L4-twice-and-never.md
+notes: NOTES.md
+
+sla: |
+  Our promise to everybody who reads studio.clean_events, and to player support, who read
+  studio.abandoned_matches:
+  - Every event is in the clean topic once, however often a game server sent it.
+  - A match that does not end within 20 seconds is reported, and no other match is.
+  - The jobs run for months: what they remember does not grow with the evening.
+
+quests:
+  - id: L4-1
+    type: tutorial
+    title: What one key remembers
+    points: 10
+    goal: |
+      Follow two players through a small process function, by hand and then in a test, and write down
+      what its state holds after every event. The guide has the events.
+    read: ["1. State belongs to a key", "2. Timers"]
+    predict: ["L4-1 Prediction"]
+    answer: ["L4-1 Observation"]
+
+  - id: L4-2
+    type: mission
+    title: Said twice
+    points: 30
+    goal: |
+      Game servers send an event again when they are not sure it arrived; one in ten comes twice,
+      within a second. Write each event once. The job runs for months, so it cannot remember every
+      event it has ever seen.
+    read: ["1. State belongs to a key", "3. State that forgets"]
+    predict: ["L4-2 Prediction"]
+    steps:
+      - id: a
+        title: Recognize an event that you have seen
+        slos: [duplicate_results]
+      - id: b
+        title: Forget events that cannot come again
+        slos: [state_mb]
+    run:
+      program: levels/L4-twice-and-never/clean
+      topic: {name: game.events, partitions: 4}
+      output: {name: studio.clean_events, partitions: 4}
+      parallelism: 2
+      events: 72000
+      rate: 800
+      seed: 42
+      duplicate_ratio: 0.1
+      timeout: 120s
+      drain_timeout: 30s
+      truth: clean_events
+      mode: append
+    slos:
+      - sli: missing_results
+        op: "<="
+        target: 0
+        unit: events
+        why: Removing duplicates must not remove events.
+      - sli: duplicate_results
+        op: "<="
+        target: 0
+        unit: events
+        why: The readers count, and count on this topic being clean.
+      - sli: state_mb
+        op: "<="
+        target: 1.5
+        unit: MB
+        why: State that grows with every event ends every job sooner or later.
+
+  - id: L4-3
+    type: exploration
+    title: TTL or timer?
+    points: 20
+    goal: |
+      Forget in the other way: if L4-2 uses a time to live, use a timer, or the other way round. Run
+      L4-2 again and compare the size of the state, the code, and what each can and cannot promise.
+    read: ["3. State that forgets"]
+    answer: ["L4-3 Comparison"]
+
+  - id: L4-4
+    type: boss
+    title: Never came back
+    points: 50
+    goal: |
+      Player support wants to know about matches that do not end within 20 seconds of their start.
+      Events come up to 2 seconds late, so an end can arrive before its start, and a TaskManager
+      crashes in between. Report every such match, and no other.
+    read: ["2. Timers", "4. Nothing arrives in order"]
+    predict: ["L4-4 Prediction"]
+    answer: ["L4-4 Retrospective"]
+    run:
+      program: levels/L4-twice-and-never/abandoned
+      topic: {name: game.events, partitions: 4}
+      output: {name: studio.abandoned_matches, partitions: 2}
+      parallelism: 2
+      events: 45000
+      rate: 500
+      seed: 44
+      late_ratio: 0.3
+      late_max_delay_ms: 2000
+      timeout: 120s
+      drain_timeout: 60s
+      truth: abandoned
+      mode: upsert
+      limit: 20s
+      grace: 10s
+    chaos:
+      - at: 35s
+        action: kill_taskmanager
+    slos:
+      - sli: missing_results
+        op: "<="
+        target: 0
+        unit: matches
+        why: Each one is a player who waits for support.
+      - sli: unexpected_results
+        op: "<="
+        target: 0
+        unit: matches
+        why: Support writes to these players; nobody wants a mail about a match they won.
+      - sli: wrong_results
+        op: "<="
+        target: 0
+        unit: matches
+        why: The report names the player.
+      - sli: result_delay_seconds
+        op: "<="
+        target: 40
+        unit: s
+        why: Support reacts within the minute, crash included.
+
+  - id: L4-5
+    type: quiz
+    title: Interview prep
+    points: 10
+    goal: Answer the three questions in NOTES.md in your own words, then compare with "Why this way? / Other options" in the guide.
+    answer: ["L4-5 Quiz 1", "L4-5 Quiz 2", "L4-5 Quiz 3"]

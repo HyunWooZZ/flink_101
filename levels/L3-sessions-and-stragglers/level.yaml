@@ -1,0 +1,128 @@
+id: L3
+act: 1
+title: Sessions and Stragglers
+book: "Ch. 6 Time-Based and Window Operators (window assigners, late data)"
+guide: docs/levels/L3-sessions-and-stragglers.md
+notes: NOTES.md
+
+sla: |
+  Our promise to game design (studio.play_sessions) and live ops (studio.live_dashboard):
+  - A play session is one row, from its first event to its last, however long it was.
+  - The dashboard shows a window within 10 seconds, and corrects it when events come late.
+
+quests:
+  - id: L3-1
+    type: tutorial
+    title: Three kinds of windows
+    points: 10
+    goal: |
+      Draw one player's evening on paper, cut it into tumbling, sliding, and session windows, and
+      then check your drawing with the unit test. The guide has the evening and the commands.
+    read: ["1. Windows that follow the player"]
+    predict: ["L3-1 Prediction"]
+    answer: ["L3-1 Observation"]
+
+  - id: L3-2
+    type: mission
+    title: One row per session
+    points: 30
+    goal: |
+      Game design wants to know how long people play. A session is a player's events without a pause
+      of more than 15 seconds. The job cuts the evening into fixed pieces instead, so long sessions
+      fall apart and short ones melt together.
+    read: ["1. Windows that follow the player", "2. What a window function sees"]
+    predict: ["L3-2 Prediction"]
+    run:
+      program: levels/L3-sessions-and-stragglers/sessions
+      topic: {name: game.events, partitions: 4}
+      output: {name: studio.play_sessions, partitions: 2}
+      parallelism: 2
+      events: 35000
+      rate: 500
+      seed: 32
+      players: 4000
+      timeout: 100s
+      drain_timeout: 30s
+      truth: sessions
+      mode: upsert
+      gap: 15s
+      grace: 10s
+    slos:
+      - sli: missing_results
+        op: "<="
+        target: 0
+        unit: sessions
+        why: Game design tunes match lengths by these sessions; each one counts.
+      - sli: wrong_results
+        op: "<="
+        target: 0
+        unit: sessions
+        why: A session cut in two looks like two bored players.
+      - sli: result_delay_seconds
+        op: "<="
+        target: 10
+        unit: s
+        why: A session is over 15 seconds after its last event; the row follows within 10.
+
+  - id: L3-3
+    type: exploration
+    title: Where do the late ones go?
+    points: 20
+    goal: |
+      Send the events that no window takes any more to a side output of the dashboard job, print them,
+      and run L3-4 with a small bound. Write down what you would do with them in production.
+    read: ["4. Three things to do with a late event"]
+    answer: ["L3-3 Comparison"]
+
+  - id: L3-4
+    type: boss
+    title: The stragglers
+    points: 50
+    goal: |
+      Twenty seconds into the evening, a phone network recovers, and three events in ten arrive up to
+      30 seconds late. The dashboard must show every window within 10 seconds of what it knows, and
+      be right in the end.
+    read: ["3. Lateness beyond the watermark", "4. Three things to do with a late event"]
+    predict: ["L3-4 Prediction"]
+    answer: ["L3-4 Retrospective"]
+    run:
+      program: levels/L3-sessions-and-stragglers/dashboard
+      topic: {name: game.events, partitions: 4}
+      output: {name: studio.live_dashboard, partitions: 1}
+      parallelism: 2
+      events: 40000
+      rate: 500
+      seed: 34
+      timeout: 120s
+      drain_timeout: 40s
+      truth: windows
+      mode: upsert
+      window: 10s
+      grace: 10s
+    chaos:
+      - at: 20s
+        action: set_dials
+        dials: {late_ratio: 0.3, late_max_delay_ms: 30000}
+    slos:
+      - sli: missing_results
+        op: "<="
+        target: 0
+        unit: windows
+        why: Every closed window belongs on the dashboard.
+      - sli: wrong_results
+        op: "<="
+        target: 0
+        unit: windows
+        why: Late events happened too; in the end the dashboard must know them.
+      - sli: result_delay_seconds
+        op: "<="
+        target: 10
+        unit: s
+        why: Live ops cannot wait 30 seconds for windows that are complete after two.
+
+  - id: L3-5
+    type: quiz
+    title: Interview prep
+    points: 10
+    goal: Answer the three questions in NOTES.md in your own words, then compare with "Why this way? / Other options" in the guide.
+    answer: ["L3-5 Quiz 1", "L3-5 Quiz 2", "L3-5 Quiz 3"]

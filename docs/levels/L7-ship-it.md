@@ -1,0 +1,108 @@
+# L7 · Ship It
+
+> 📖 Read first: *Stream Processing with Apache Flink*, chapter 7, "Evolving Stateful Applications", and chapter 10, "Managing Savepoints", then Flink's [Savepoints](https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/ops/state/savepoints/)
+> 🎯 Quests: L7-1 🟢 · L7-2 🔵 · L7-3 🗺️ · L7-4 💀 · L7-5 🧠
+> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
+
+## The story
+
+The community team wants one more column: when was this player last seen? It is a change of ten lines. The job has run for four months, and its state holds four months of counts. A web service you would just restart. A job with state has to hand over its memory.
+
+## Core ideas
+
+### 1. Savepoints
+
+A savepoint is a checkpoint that you take on purpose. `stop` with a savepoint takes one, lets the sinks commit, and ends the job; nothing is processed after it. A new job, or a new version, starts from its path and goes on with the same state and the same offsets.
+
+```
+version 1 ──────────▶ stop with savepoint ──▶ s3://flink/savepoints/savepoint-1a2b...
+                                                       │
+                                   version 2 ◀─────────┘ reads on from the same offsets
+```
+
+### 2. Who is who: operator IDs
+
+A savepoint is a map from **operator IDs** to state. When a job starts from it, each operator looks up its own ID. You choose the ID with `.uid("...")`. Without it, Flink computes one from the shape of the graph, and any change of the graph can change it.
+
+If there is state for an ID that the new job does not have, Flink refuses to start. That is a feature: the alternative is losing it without a word.
+
+**Give every operator with state a `uid` on the first day**, sources and sinks included: a source keeps offsets, and a sink may keep transactions.
+
+### 3. State that changes shape
+
+For POJOs and Avro records, Flink stores the fields by **name**, and can read old state with a new class:
+
+| Change to a POJO | Old state |
+|---|---|
+| add a field | the new field gets Java's default (0, null) |
+| remove a field | its value is dropped |
+| rename a field | both of the above: the value is gone |
+| change a field's type | not possible |
+| rename the class | not possible |
+
+A class that is not a POJO falls back to Kryo, which can do none of this. `pipeline.generic-types: false` makes the job fail instead of falling back.
+
+### 4. Changes that a savepoint does not survive
+
+Another **key** type, another state type under the same name, or a smaller maximum parallelism than before. Then you need a way around: process the topic again from the start, or rewrite the savepoint with the State Processor API.
+
+## Quests
+
+`quest show` is the brief for each quest: the traffic, the steps, where the code is, and the SLOs. Below is only what a terminal shows badly: commands, longer reading, and tables.
+
+### 🟢 L7-1 Stop, and go on
+
+Start version 1 by hand, and send it some events:
+
+```bash
+./gradlew :levels:L7-ship-it:v1:jar
+kubectl -n flink exec -i deploy/flink-jobmanager -- sh -c 'cat > /tmp/v1.jar' < levels/L7-ship-it/v1/build/libs/v1.jar
+kubectl -n flink exec deploy/flink-jobmanager -- bin/flink run -d /tmp/v1.jar \
+  --brokers kafka:9092 --input game.events --output studio.player_totals
+bin/loggen -brokers localhost:30092 -topic game.events -limit 20000 -dials '{"rate":500,"schema_version":1}'
+```
+
+In another terminal, while it runs:
+
+```bash
+kubectl -n flink exec deploy/flink-jobmanager -- bin/flink stop <job id>       # prints the savepoint's path
+kubectl -n flink exec deploy/flink-jobmanager -- bin/flink run -d -s <path> /tmp/v1.jar \
+  --brokers kafka:9092 --input game.events --output studio.player_totals
+```
+
+The topics exist after the first `quest check L7-2`.
+
+### 🗺️ L7-3 What can change?
+
+| Change to version 2 | Starts from the savepoint? | What it said |
+|---|---|---|
+| a new operator without state | | |
+| `keyBy(e -> e.serverId)` | | |
+| a field removed from `Totals` | | |
+| `env.setParallelism(4)` | | |
+
+## Test without the lab
+
+```bash
+make test L=L7
+```
+
+The tests cannot see the release itself: they know only version 2. That is the point of this level.
+
+## What changed since the book
+
+- `cancel -s` is deprecated; `stop` ends a job properly, with a last savepoint.
+- Savepoints can be taken in the state backend's **native** format, which is faster, or in the canonical one, which allows changing the backend.
+- When a job starts from a savepoint, it can **claim** it: Flink then owns it and may delete it later. The default leaves it alone.
+- POJO and Avro state can evolve. The book still had to say that only Avro could.
+- The Kubernetes operator (L12) does stop, savepoint, and restore for you.
+
+## Why this way? / Other options
+
+**No uid in production?** Read the generated IDs from the savepoint or the logs and pin them with `setUidHash`. Then add proper ones with the next release.
+
+**Why not just process everything again?** Sometimes that is the best release: a new job reads the topic from the start into a new output, and the readers switch when it has caught up (blue/green). It needs a topic that still has everything, twice the resources for a while, and readers that can switch.
+
+**What does `allowNonRestoredState` do?** It starts the job although some of the savepoint's state has no owner. Use it when you removed an operator on purpose, and never to make an error go away.
+
+**Why are Kryo and Java serialization a problem?** Their bytes belong to one version of one class. Adding a field can make them unreadable, and you find out on release night.

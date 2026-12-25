@@ -1,0 +1,38 @@
+# Spoilers: the hints and reviews of every quest in this level.
+# `quest hint` opens one hint at a time; `quest show` prints the review once a
+# quest is passed.
+
+L4-1:
+  review: |
+    The same field gives another value for every key, because Flink sets the current key before it
+    calls your function. A plain field is shared by all keys of the task, and unknown to
+    checkpoints.
+
+L4-2:
+  hints:
+    - "The stream is keyed by event ID, so a key's whole life is one event and maybe its copy. How little must it remember?"
+    - "One flag is enough. To make it go away again, look at state time to live. https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/dev/datastream/fault-tolerance/state/#state-time-to-live-ttl"
+    - "Pseudocode: ValueState<Boolean> seen, its descriptor with enableTimeToLive(StateTtlConfig.newBuilder(Duration.ofSeconds(20)).build()); if seen.value() is null, update(true) and collect. A copy comes within a second, so 20 seconds are generous."
+  review: |
+    Keyed state makes "have I seen this?" a local lookup. The hard part is forgetting: TTL drops a
+    value some time after it was written, by the clock on the wall. It gives up exactness beyond
+    its horizon, and you choose the horizon by asking how late a copy can come.
+
+L4-4:
+  hints:
+    - "The starter reports every match. What must an end do to the timer, or what must the timer look at before it reports?"
+    - "Write down all orders: start then end, end then start (events are up to 2 seconds late), end after the timer. What does each step find in the state?"
+    - "Pseudocode: keep start and end time in state. On start: remember it, register the timer. On end: remember its time. In onTimer: if there is no end, or it came after the limit, report; then clear everything. An end without a start needs a timer too, or it stays forever."
+  review: |
+    Deciding in onTimer instead of on arrival makes the order irrelevant: at that watermark, both
+    events are there or will never be. It also gives one place where everything about a match is
+    cleared. Timers are part of the checkpoint, which is why the crash did not lose any.
+
+L4-5:
+  review: |
+    1. As many as have state or timers right now. A key without state costs nothing; keys are not
+       registered anywhere.
+    2. It is restored with the checkpoint and fires as soon as the watermark (or the clock, for
+       processing time) passes it. A timer never fires early, and may fire late.
+    3. With a horizon of 20 seconds it passes the copy as new. Whether that is acceptable depends
+       on how late copies can come; ask the people who send them.
