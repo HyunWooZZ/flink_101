@@ -2,12 +2,13 @@
 
 As of 2026-12-25. All 16 levels are playable and **verified**: CI played each one in the real lab, starter code and wrong variants failed on the SLO they are meant to miss, and the reference solution passed.
 
-Both runs played commit `9dd46db` with the solutions at `3bbc397`:
+The last three runs of every level:
 
-| What | Result | Run |
-|---|---|---|
-| every level, first time | 28 of 28 jobs passed | [51708201834](https://github.com/HyunWooZZ/flink_101/actions/runs/51708201834) |
-| every level, second time | 27 of 28 passed. In L16-2's job the lab did not start (Kubernetes' API server never became ready), so nothing was graded; it passed when it was run again | [51712199185](https://github.com/HyunWooZZ/flink_101/actions/runs/51712199185) |
+| Commit | Solutions | Result | Run |
+|---|---|---|---|
+| `9dd46db` | `3bbc397` | 28 of 28 jobs passed | [51708201834](https://github.com/HyunWooZZ/flink_101/actions/runs/51708201834) |
+| `9dd46db` | `3bbc397` | 27 of 28 passed. In L16-2's job the lab did not start (Kubernetes' API server never became ready), so nothing was graded; it passed when it was run again | [51712199185](https://github.com/HyunWooZZ/flink_101/actions/runs/51712199185) |
+| `3650b3d` | `79cb5c1` | 28 of 28 jobs passed | [51723570920](https://github.com/HyunWooZZ/flink_101/actions/runs/51723570920) |
 
 Also checked in CI: the tools' unit tests, the docs build, and the guides' commands that `scripts/lab-smoke.sh` runs.
 
