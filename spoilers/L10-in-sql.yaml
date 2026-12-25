@@ -19,6 +19,15 @@ L10-2:
     Without the player ID in ORDER BY, equal sums would rank by whichever row came first, and a
     replay could give another board.
 
+L10-3:
+  review: |
+    From the source up: a scan with the watermark pushed into it, so that it runs per partition; the
+    filter; a local window aggregation in each task and a global one after the exchange by player;
+    then another exchange by window, and the ranking. Two things you might not have thought of: the local aggregation, which sends one sum per
+    player and window over the network instead of every purchase (the remedy for L13's hot player),
+    and that everything between the exchanges is chained into one box. What is missing is as
+    interesting: no uid that you could name.
+
 L10-4:
   hints:
     - "There are two problems, one after the other: a plain join answers with today's tier, and the join that does it right first answers nothing at all."

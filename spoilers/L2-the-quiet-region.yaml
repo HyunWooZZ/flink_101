@@ -17,6 +17,15 @@ L2-2:
     three seconds of patience, because an event also spends time in batches and on the network.
     Everything beyond the bound would have been dropped without a word.
 
+L2-3:
+  review: |
+    With 0 seconds nearly every window is wrong: each one closes with its newest event, while a
+    fifth of the last seconds' events are on their way. One second repairs some of them. Four are
+    enough for events that are three seconds late, and the slowest result comes about four seconds
+    after it was due. Twelve give the same numbers eight seconds later. So the bound is the smallest
+    one that covers your data, plus a little for the network. Measure lateness before you choose, and tell
+    live ops which one you chose: they pay for it with every window.
+
 L2-4:
   hints:
     - "The job is healthy, the traffic flows, and no window comes out. What are the windows waiting for?"

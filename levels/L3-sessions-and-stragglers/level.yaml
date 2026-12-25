@@ -72,6 +72,7 @@ quests:
       Send the events that no window takes any more to a side output of the dashboard job, print them,
       and run L3-4 with a small bound. Write down what you would do with them in production.
     read: ["4. Three things to do with a late event"]
+    compare: {quest: L3-4, runs: 2}
     answer: ["L3-3 Comparison"]
 
   - id: L3-4

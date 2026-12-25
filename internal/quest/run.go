@@ -28,9 +28,10 @@ import (
 )
 
 type Runner struct {
-	Root    string
-	Cluster *Cluster
-	Out     io.Writer
+	Root     string
+	Cluster  *Cluster
+	Progress *Progress
+	Out      io.Writer
 
 	mu sync.Mutex // Out is shared by the traffic, the chaos, and the grader
 }
@@ -67,6 +68,12 @@ func (r *Runner) Check(ctx context.Context, l *Level, q *Quest) (passed, prepare
 		}
 	}
 
+	if c := q.Compare; c != nil {
+		if n := r.Progress.runs(c.Quest, l.after(c.Quest, q.ID)); n < c.Runs {
+			r.printf("🔬 These notes compare runs: play %s. So far: %d\n", c.want(l, q), n)
+			passed = false
+		}
+	}
 	missing, err = missingSections(l.NotesPath(), q.Answer)
 	if err != nil {
 		return false, false, nil, err
@@ -104,8 +111,14 @@ type play struct {
 	failed   string // why the play cannot go on
 	rules    []truth.Rule
 	upgrades []truth.Upgrade
-	service  *profiles.Service
-	health   health
+	// registered is when the profiles of new players were published late.
+	registered time.Time
+	service    *profiles.Service
+	health     health
+	metric     float64          // the highest value of the run's Metric
+	dead       *referee.Watcher // the dead-letter topic, or nil
+	poison     map[uint64]int   // what belongs in it, by hash
+	tests      *tests           // nil without unit tests
 }
 
 // counts are the JobManager's counters about a job.
@@ -188,6 +201,12 @@ func (r *Runner) run(ctx context.Context, q *Quest) (bool, map[string]float64, e
 		return r.runCDC(ctx, q)
 	}
 
+	if run.Blank {
+		if _, err := os.Stat(filepath.Join(r.Root, run.Program, "build.gradle.kts")); err != nil {
+			r.printf("❌ There is no job in %s yet: it needs a build.gradle.kts and your code\n", run.Program)
+			return false, nil, nil
+		}
+	}
 	// Compile everything first: a typo should not cost a minute.
 	program := run.Program
 	if run.Script != "" {
@@ -203,11 +222,19 @@ func (r *Runner) run(ctx context.Context, q *Quest) (bool, map[string]float64, e
 		}
 	}
 
+	results, found, err := r.test(ctx, run.Program, run.Upgrade)
+	if err != nil {
+		return false, nil, err
+	}
+
 	board, err := newBoard(run)
 	if err != nil {
 		return false, nil, err
 	}
 	p := &play{Runner: r, q: q, run: run, fl: flink.New(flink.URL), board: board, health: newHealth()}
+	if found {
+		p.tests = &results
+	}
 	if err := p.prepare(ctx); err != nil {
 		return false, nil, err
 	}
@@ -218,7 +245,17 @@ func (r *Runner) run(ctx context.Context, q *Quest) (bool, map[string]float64, e
 		return false, nil, err
 	}
 	defer watch.Close()
+	if run.DeadLetters != nil {
+		if p.dead, err = referee.Watch(ctx, r.Cluster.Brokers, run.DeadLetters.Name); err != nil {
+			return false, nil, err
+		}
+		defer p.dead.Close()
+	}
 
+	ledgerPath := filepath.Join(runDir, "ledger.csv")
+	if run.Kind == "backfill" {
+		return p.backfill(ctx, jar, ledgerPath, watch)
+	}
 	if run.Kind == "operator" {
 		ok, err = p.deploy(ctx, jar)
 	} else {
@@ -244,13 +281,13 @@ func (r *Runner) run(ctx context.Context, q *Quest) (bool, map[string]float64, e
 	case <-time.After(3 * time.Second):
 	}
 
-	ledgerPath := filepath.Join(runDir, "ledger.csv")
 	completed := p.traffic(ctx, ledgerPath)
 	rows, err := ledger.Read(ledgerPath)
 	if err != nil {
 		return false, nil, err
 	}
 	key := p.truth(rows)
+	p.poison = truth.DeadLetters(rows)
 	rep, err := p.drain(ctx, watch, key)
 	if err != nil {
 		return false, nil, err
@@ -263,6 +300,51 @@ func (r *Runner) run(ctx context.Context, q *Quest) (bool, map[string]float64, e
 	<-sampled
 	sli := p.slis(rep, completed)
 	return r.printSLOs(q, sli), sli, nil
+}
+
+// backfill plays the traffic first, and then a job that works through it once
+// and ends.
+func (p *play) backfill(ctx context.Context, jar, ledgerPath string, watch *referee.Watcher) (bool, map[string]float64, error) {
+	completed := p.traffic(ctx, ledgerPath)
+	rows, err := ledger.Read(ledgerPath)
+	if err != nil {
+		return false, nil, err
+	}
+	key := p.truth(rows)
+	if ok, err := p.launch(ctx, jar, ""); !ok || err != nil {
+		return false, nil, err
+	}
+	p.printf("⏳ Waiting for the job to work through the topic and end\n")
+	state := ""
+	err = waitFor(ctx, p.run.DrainTimeout.Duration, func() (bool, error) {
+		d, err := p.fl.Job(ctx, p.currentJob())
+		if err != nil {
+			return false, nil
+		}
+		state = d.State
+		return !flink.Alive(state), nil
+	})
+	if err != nil && !errors.Is(err, errWaitTimeout) {
+		return false, nil, err
+	}
+	finished := 0.0
+	switch state {
+	case "FINISHED":
+		finished = 1
+		p.printf("🏁 The job ended by itself\n")
+		select { // until the watcher has read the last records
+		case <-ctx.Done():
+			return false, nil, ctx.Err()
+		case <-time.After(3 * time.Second):
+		}
+	case "FAILED":
+		p.printf("❌ The job is FAILED: %s\n", orNone(p.fl.Failure(ctx, p.currentJob())))
+	default:
+		p.printf("❌ The job is still %s after %s\n", orNone(state), p.run.DrainTimeout.Duration)
+	}
+	sli := p.slis(referee.Compare(watch.Emits(), key, referee.Mode(p.run.Mode)), completed)
+	sli["finished"] = finished
+	return p.printSLOs(p.q, sli), sli, nil
 }
 
 // prepare cleans up after earlier attempts and creates the run's topics.
@@ -293,6 +375,9 @@ func (p *play) prepare(ctx context.Context) error {
 	}
 
 	topics := []TopicSpec{run.Topic, run.Output}
+	if run.DeadLetters != nil {
+		topics = append(topics, *run.DeadLetters)
+	}
 	if run.Rules != nil {
 		topics = append(topics, TopicSpec{Name: run.Rules.Topic, Partitions: 1})
 	}
@@ -311,18 +396,25 @@ func (p *play) prepare(ctx context.Context) error {
 		}
 	}
 	if run.Profiles != "" {
-		if err := p.publishProfiles(ctx, time.Now().Add(-time.Hour), false); err != nil {
+		// Players who are new tonight have none yet, if the run says so.
+		known := func(id string) bool { return !run.LateProfiles || !truth.NewPlayer(id) }
+		if err := p.publishProfiles(ctx, time.Now().Add(-time.Hour), known, truth.Tier); err != nil {
 			return err
 		}
 	}
 	if s := run.Service; s != nil {
-		svc, err := profiles.Start(profiles.Addr, profiles.Behavior{Latency: s.Latency.Duration, ErrorRatio: s.ErrorRatio})
+		svc, err := profiles.Start(profiles.Addr, p.behavior(s.Latency.Duration, s.ErrorRatio))
 		if err != nil {
 			return fmt.Errorf("start the profile service: %w", err)
 		}
 		p.service = svc
 	}
 	return nil
+}
+
+// behavior is how the profile service answers, for as long as the run lasts.
+func (p *play) behavior(latency time.Duration, errorRatio float64) profiles.Behavior {
+	return profiles.Behavior{Latency: latency, ErrorRatio: errorRatio, Deleted: p.run.Service.Deleted}
 }
 
 func (p *play) waitTaskManagers(ctx context.Context, n int) error {
@@ -366,6 +458,12 @@ func (p *play) args(ctx context.Context) ([]string, error) {
 	if run.Rules != nil {
 		args = append(args, "--rules", run.Rules.Topic)
 	}
+	if run.Profiles != "" && run.Script == "" {
+		args = append(args, "--profiles", run.Profiles)
+	}
+	if run.DeadLetters != nil {
+		args = append(args, "--dead-letters", run.DeadLetters.Name)
+	}
 	if run.Service != nil {
 		ip, err := p.Cluster.NodeIP(ctx)
 		if err != nil {
@@ -389,6 +487,14 @@ func (p *play) args(ctx context.Context) ([]string, error) {
 // submit starts the job in jar, from a savepoint if one is given, and waits
 // until all of it runs. ok is false (and the reason printed) when it does not.
 func (p *play) submit(ctx context.Context, jar, savepoint string) (ok bool, err error) {
+	if ok, err := p.launch(ctx, jar, savepoint); !ok || err != nil {
+		return false, err
+	}
+	return p.waitRunning(ctx, p.currentJob(), 2*time.Minute), nil
+}
+
+// launch is submit without the waiting.
+func (p *play) launch(ctx context.Context, jar, savepoint string) (ok bool, err error) {
 	conf, err := readConfig(p.Root, p.run.Config)
 	if err != nil {
 		p.printf("❌ %v\n", err)
@@ -415,7 +521,7 @@ func (p *play) submit(ctx context.Context, jar, savepoint string) (ok bool, err 
 	p.mu.Lock()
 	p.job = job
 	p.mu.Unlock()
-	return p.waitRunning(ctx, job, 2*time.Minute), nil
+	return true, nil
 }
 
 func (p *play) waitRunning(ctx context.Context, job string, timeout time.Duration) bool {
@@ -517,7 +623,7 @@ func (p *play) chaos(ctx context.Context, step ChaosStep) (string, error) {
 		_, err := p.board.Patch(b)
 		return "game servers now play with " + string(b), err
 	case "set_service":
-		p.service.Set(profiles.Behavior{Latency: step.Latency.Duration, ErrorRatio: step.ErrorRatio})
+		p.service.Set(p.behavior(step.Latency.Duration, step.ErrorRatio))
 		return fmt.Sprintf("the profile service now takes %s and fails %s of requests", step.Latency.Duration, percent(step.ErrorRatio)), nil
 	case "publish_rule":
 		from := time.Now().Add(step.Lead.Duration)
@@ -525,7 +631,19 @@ func (p *play) chaos(ctx context.Context, step ChaosStep) (string, error) {
 			p.publishRule(ctx, step.MinAmount, from)
 	case "upgrade_players":
 		from := time.Now().Add(step.Lead.Duration)
-		return fmt.Sprintf("three in ten players become platinum at %s", from.UTC().Format("15:04:05")), p.publishProfiles(ctx, from, true)
+		p.mu.Lock()
+		p.upgrades = append(p.upgrades, truth.Upgrade{ValidFrom: from.UTC().Truncate(time.Millisecond)})
+		p.mu.Unlock()
+		return fmt.Sprintf("three in ten players become platinum at %s", from.UTC().Format("15:04:05")),
+			p.publishProfiles(ctx, from, truth.Upgraded, func(string) string { return truth.Platinum })
+	case "register_players":
+		err := p.publishProfiles(ctx, time.Now().Add(-time.Hour), truth.NewPlayer, truth.Tier)
+		p.mu.Lock()
+		p.registered = time.Now()
+		p.mu.Unlock()
+		return "the profiles of tonight's new players arrive", err
+	case "grow_topic":
+		return fmt.Sprintf("the platform team grew %s to %d partitions", p.run.Topic.Name, step.Count), p.Cluster.GrowTopic(ctx, p.run.Topic.Name, step.Count)
 	case "upgrade_job":
 		return p.upgradeJob(ctx)
 	case "upgrade_deployment":
@@ -588,26 +706,16 @@ func (p *play) publishRule(ctx context.Context, min int64, from time.Time) error
 	return p.Cluster.write(ctx, p.run.Rules.Topic, map[string]any{rule.ID: rule})
 }
 
-// publishProfiles writes every player's tier, or only the upgraded ones'.
-func (p *play) publishProfiles(ctx context.Context, from time.Time, upgrade bool) error {
+// publishProfiles writes the tier that holds from from on, for the players
+// that pick picks.
+func (p *play) publishProfiles(ctx context.Context, from time.Time, pick func(id string) bool, tier func(id string) string) error {
 	from = from.UTC().Truncate(time.Millisecond)
 	w := sim.NewWorld(p.run.Seed, p.run.world(), 8)
 	rows := map[string]any{}
 	for i := range w.NumPlayers() {
-		id := w.PlayerID(i)
-		tier := truth.Tier(id)
-		if upgrade {
-			if !truth.Upgraded(id) {
-				continue
-			}
-			tier = truth.Platinum
+		if id := w.PlayerID(i); pick(id) {
+			rows[id] = map[string]any{"player_id": id, "tier": tier(id), "valid_from": from}
 		}
-		rows[id] = map[string]any{"player_id": id, "tier": tier, "valid_from": from}
-	}
-	if upgrade {
-		p.mu.Lock()
-		p.upgrades = append(p.upgrades, truth.Upgrade{ValidFrom: from})
-		p.mu.Unlock()
 	}
 	return p.Cluster.write(ctx, p.run.Profiles, rows)
 }
@@ -617,8 +725,34 @@ func (p *play) truth(rows []ledger.Row) referee.Truth {
 	defer p.mu.Unlock()
 	return truth.Funcs[p.run.Truth](truth.Input{
 		Rows: rows, Window: p.run.Window.Duration, Gap: p.run.Gap.Duration, Limit: p.run.Limit.Duration,
-		Grace: p.run.Grace.Duration, Rules: p.rules, Upgrades: p.upgrades,
+		Grace: p.run.Grace.Duration, Rules: p.rules, Upgrades: p.upgrades, Registered: p.registered,
+		Deleted: p.run.Service != nil && p.run.Service.Deleted,
 	})
+}
+
+// wrongDeadLetters counts the records that are not events and did not reach
+// the dead-letter topic, and those that are there and should not be. A record
+// that is there twice is fine: a crash can do that.
+func (p *play) wrongDeadLetters() int {
+	if p.dead == nil {
+		return 0
+	}
+	got := map[uint64]bool{}
+	for _, e := range p.dead.Emits() {
+		got[ledger.Hash(e.Value)] = true
+	}
+	n := 0
+	for h := range p.poison {
+		if !got[h] {
+			n++
+		}
+	}
+	for h := range got {
+		if p.poison[h] == 0 {
+			n++
+		}
+	}
+	return n
 }
 
 // drain waits until the output is right, the job is gone, or the drain
@@ -631,7 +765,7 @@ func (p *play) drain(ctx context.Context, w *referee.Watcher, key referee.Truth)
 	dead := 0
 	err := waitFor(ctx, p.run.DrainTimeout.Duration, func() (bool, error) {
 		rep = referee.Compare(w.Emits(), key, mode)
-		if rep.Right() || p.failure() != "" {
+		if rep.Right() && p.wrongDeadLetters() == 0 || p.failure() != "" {
 			return true, nil
 		}
 		if p.run.Kind == "operator" {
@@ -684,7 +818,12 @@ func (p *play) sample(ctx context.Context) {
 			continue
 		}
 		restarts, _ := p.fl.Restarts(ctx, job)
+		metric := 0.0
+		if p.run.Metric != "" {
+			metric, _, _ = p.fl.UserMetric(ctx, d, job, p.run.Metric)
+		}
 		p.mu.Lock()
+		p.metric = max(p.metric, metric)
 		h := &p.health
 		h.observe(fmt.Sprintf("%s@%d", job, d.StartTime), counts{restarts, cp.Counts.Restored, cp.Counts.Completed, cp.Counts.Failed})
 		for _, c := range slices.Backward(cp.History) { // oldest first
@@ -706,6 +845,7 @@ var SLINames = []string{
 	"completed", "missing_results", "wrong_results", "duplicate_results", "unexpected_results", "missing_columns",
 	"result_delay_seconds", "restored_from_checkpoint", "started_over", "completed_checkpoints", "failed_checkpoints", "state_mb",
 	"checkpoint_mb", "checkpoint_seconds", "restarts", "mismatched_rows", "freshness_seconds",
+	"finished", "wrong_dead_letters", "metric_peak", "failed_tests", "passed_tests",
 }
 
 const mb = 1 << 20
@@ -714,6 +854,7 @@ func (p *play) slis(rep referee.Report, completed float64) map[string]float64 {
 	p.mu.Lock()
 	h := p.health
 	svc := p.service
+	metric := p.metric
 	p.mu.Unlock()
 	p.printf("⚖️  Grading: %s against what the game servers sent\n", p.run.Output.Name)
 	if len(rep.NoColumns) > 0 {
@@ -743,7 +884,14 @@ func (p *play) slis(rep referee.Report, completed float64) map[string]float64 {
 	for _, s := range rep.Samples {
 		p.printf("   e.g. %s\n", s)
 	}
-	return map[string]float64{
+	if p.dead != nil {
+		p.printf("   records that are not events: %d · in %s: %d · missing or out of place: %d\n",
+			len(p.poison), p.run.DeadLetters.Name, len(p.dead.Emits()), p.wrongDeadLetters())
+	}
+	if p.run.Metric != "" {
+		p.printf("   the job's metric %s: %.0f at its highest\n", p.run.Metric, metric)
+	}
+	sli := map[string]float64{
 		"completed":                completed,
 		"missing_results":          float64(rep.Missing),
 		"wrong_results":            float64(rep.Wrong + rep.Bad),
@@ -759,7 +907,19 @@ func (p *play) slis(rep referee.Report, completed float64) map[string]float64 {
 		"checkpoint_mb":            upload,
 		"checkpoint_seconds":       h.slowest.Seconds(),
 		"restarts":                 float64(n.restarts),
+		"wrong_dead_letters":       float64(p.wrongDeadLetters()),
+		"metric_peak":              metric,
 	}
+	if p.tests != nil {
+		sli[testsSLO.SLI] = float64(p.tests.failed)
+	}
+	if p.run.Blank {
+		sli["passed_tests"] = 0
+		if p.tests != nil {
+			sli["passed_tests"] = float64(p.tests.passed)
+		}
+	}
+	return sli
 }
 
 func last(xs []int64) float64 {
@@ -780,14 +940,13 @@ func median(xs []int64) float64 {
 }
 
 func (r *Runner) printSLOs(q *Quest, sli map[string]float64) bool {
-	all := append([]SLO{completedSLO}, q.SLOs...)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	tw := tabwriter.NewWriter(r.Out, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "\n   SLI\tmeasured\tSLO\tresult")
 	passed := true
 	var missed []string
-	for _, s := range all {
+	for _, s := range q.graded(sli) {
 		v := sli[s.SLI]
 		ok := s.Met(v)
 		passed = passed && ok

@@ -21,7 +21,7 @@
 
 ## L13-4 Prediction
 
-> Your job holds updates back for a moment. Where are they when the machine dies?
+> The hot players' events are in a few partitions. Which tasks would make the fingerprints if you added the call to your map, and how busy would each be? And where are the updates that you hold back when the machine dies?
 
 ## L13-4 Retrospective
 

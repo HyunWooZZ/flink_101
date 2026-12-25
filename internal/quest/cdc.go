@@ -5,8 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"math/rand"
+	"strconv"
+	"strings"
 	"time"
 
+	"github.com/apache/iceberg-go/catalog/rest"
 	"github.com/jackc/pgx/v5"
 
 	"flink101/internal/flink"
@@ -57,8 +60,14 @@ func (r *Runner) runCDC(ctx context.Context, q *Quest) (bool, map[string]float64
 	if err != nil {
 		return false, nil, err
 	}
-	if err := lake.ResetTable(ctx, cat, run.Table); err != nil {
-		return false, nil, err
+	tables := []string{run.Table}
+	if run.Summary != "" {
+		tables = append(tables, run.Summary)
+	}
+	for _, t := range tables {
+		if err := lake.ResetTable(ctx, cat, t); err != nil {
+			return false, nil, err
+		}
 	}
 
 	defer p.cleanUp(context.WithoutCancel(ctx))
@@ -101,32 +110,22 @@ func (r *Runner) runCDC(ctx context.Context, q *Quest) (bool, map[string]float64
 	if err != nil {
 		return false, nil, err
 	}
-	r.printf("⏳ Waiting for %s to match players\n", run.Table)
-	mismatched, missing := len(want), 0
+	copies := []copyOf{{table: run.Table, key: "player_id", cols: cdcColumns, want: want}}
+	if run.Summary != "" {
+		copies = append(copies, copyOf{table: run.Summary, key: "level", cols: []string{"players", "coins"}, want: perLevel(want)})
+	}
+	r.printf("⏳ Waiting for %s to match players\n", strings.Join(tables, " and "))
+	mismatched, missing := 0, 0
 	var sample []string
 	freshness := run.DrainTimeout.Seconds()
 	err = waitFor(ctx, run.DrainTimeout.Duration, func() (bool, error) {
-		rows, err := lake.Rows(ctx, cat, run.Table, append([]string{"player_id"}, cdcColumns...))
-		if err != nil {
-			mismatched, sample = len(want), []string{err.Error()}
-			missing = 0
-			if !errors.Is(err, lake.ErrNoTable) {
-				missing = 1
+		mismatched, missing, sample = 0, 0, nil
+		for _, c := range copies {
+			n, noColumn, s := c.diff(ctx, cat)
+			mismatched, sample = mismatched+n, append(sample, s...)
+			if noColumn {
+				missing++
 			}
-			return false, nil
-		}
-		missing = 0
-		got, twice := map[string]map[string]string{}, 0
-		for _, row := range rows {
-			if got[row["player_id"]] != nil {
-				twice++
-			}
-			got[row["player_id"]] = row
-		}
-		mismatched, sample = lake.Diff(want, got, cdcColumns)
-		if twice > 0 {
-			mismatched += twice
-			sample = append([]string{fmt.Sprintf("%d players have more than one row", twice)}, sample...)
 		}
 		return mismatched == 0, nil
 	})
@@ -139,7 +138,7 @@ func (r *Runner) runCDC(ctx context.Context, q *Quest) (bool, map[string]float64
 	stopSampling()
 
 	r.printf("⚖️  Grading: %s against the players table\n\n   players %d · rows that differ %d · caught up after %.1fs\n",
-		run.Table, len(want), mismatched, freshness)
+		strings.Join(tables, " and "), len(want), mismatched, freshness)
 	for _, s := range sample {
 		r.printf("   e.g. %s\n", s)
 	}
@@ -154,6 +153,56 @@ func (r *Runner) runCDC(ctx context.Context, q *Quest) (bool, map[string]float64
 		"restored_from_checkpoint": float64(restored),
 	}
 	return r.printSLOs(q, sli), sli, nil
+}
+
+// copyOf is a table that must equal want, by its key column.
+type copyOf struct {
+	table, key string
+	cols       []string
+	want       map[string]map[string]string
+}
+
+// diff counts the rows of the table that are off, and names some.
+func (c copyOf) diff(ctx context.Context, cat *rest.Catalog) (off int, noColumn bool, sample []string) {
+	rows, err := lake.Rows(ctx, cat, c.table, append([]string{c.key}, c.cols...))
+	if errors.Is(err, lake.ErrNoTable) {
+		return len(c.want), false, []string{c.table + ": no such table"}
+	}
+	if err != nil {
+		return len(c.want), true, []string{err.Error()}
+	}
+	got, twice := map[string]map[string]string{}, 0
+	for _, row := range rows {
+		if got[row[c.key]] != nil {
+			twice++
+		}
+		got[row[c.key]] = row
+	}
+	off, sample = lake.Diff(c.want, got, c.cols)
+	for i := range sample {
+		sample[i] = c.table + " " + sample[i]
+	}
+	if twice > 0 {
+		off += twice
+		sample = append([]string{fmt.Sprintf("%s: %d keys have more than one row", c.table, twice)}, sample...)
+	}
+	return off, false, sample
+}
+
+// perLevel adds up the players and their coins per level.
+func perLevel(players map[string]map[string]string) map[string]map[string]string {
+	type sum struct{ players, coins int64 }
+	sums := map[string]sum{}
+	for _, p := range players {
+		coins, _ := strconv.ParseInt(p["coins"], 10, 64)
+		s := sums[p["level"]]
+		sums[p["level"]] = sum{s.players + 1, s.coins + coins}
+	}
+	out := map[string]map[string]string{}
+	for level, s := range sums {
+		out[level] = map[string]string{"players": strconv.FormatInt(s.players, 10), "coins": strconv.FormatInt(s.coins, 10)}
+	}
+	return out
 }
 
 func resetPlayers(ctx context.Context, conn *pgx.Conn, run *Run) error {

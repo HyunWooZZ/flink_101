@@ -38,3 +38,7 @@
 ## L8-5 Quiz 3
 
 > The first purchase arrives before the first rule. What does your job do, and what are the other choices?
+
+## L8-6 Prediction
+
+> A purchase and the profile of its player can come in either order, and a player can have two tiers in one evening. What must one key remember?

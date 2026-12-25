@@ -72,6 +72,7 @@ quests:
       Run L6-2 with checkpoints every second, every five seconds, and every twenty, and compare the
       slowest receipt. Then write down which of your studio's outputs need this, and which do not.
     read: ["4. What it costs"]
+    compare: {quest: L6-2, runs: 2}
     answer: ["L6-3 Comparison"]
 
   - id: L6-4
@@ -79,9 +80,10 @@ quests:
     title: Crash during the sale
     points: 50
     goal: |
-      Sale night: two TaskManager crashes and a JobManager crash while purchases pour in. One receipt
-      per purchase, and every one within 40 seconds.
-    read: ["2. Two-phase commit", "4. What it costs"]
+      Sale night: two TaskManager crashes and a JobManager crash while purchases pour in. The game
+      servers are busy too: one purchase in ten is sent twice. One receipt per purchase, and every one
+      within 40 seconds.
+    read: ["2. Two-phase commit", "4. What it costs", "5. Exactly once begins at the source"]
     predict: ["L6-4 Prediction"]
     answer: ["L6-4 Retrospective"]
     run:
@@ -92,6 +94,7 @@ quests:
       events: 72000
       rate: 800
       seed: 64
+      duplicate_ratio: 0.1
       timeout: 120s
       drain_timeout: 120s
       truth: receipts
@@ -113,7 +116,7 @@ quests:
         op: "<="
         target: 0
         unit: receipts
-        why: Two receipts look like two charges.
+        why: Two receipts look like two charges, and the player does not care which system said it twice.
       - sli: result_delay_seconds
         op: "<="
         target: 40

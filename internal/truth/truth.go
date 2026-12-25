@@ -27,6 +27,11 @@ type Input struct {
 	Rules []Rule
 	// Upgrades are the tier upgrades published during the run, oldest first.
 	Upgrades []Upgrade
+	// Registered is when the profiles of the NewPlayers were published, if
+	// that was during the run.
+	Registered time.Time
+	// Deleted says that the profile service answers 404 for deleted accounts.
+	Deleted bool
 }
 
 // Rule flags purchases of at least MinAmount, from ValidFrom (event time) on.
@@ -44,6 +49,9 @@ type Upgrade struct {
 // Platinum is the tier upgraded players get.
 const Platinum = "platinum"
 
+// Unknown is the tier of players that the profile service does not know.
+const Unknown = "unknown"
+
 // Tier is a player's tier in the profile service: bronze, silver, or gold,
 // fixed by the player's ID.
 func Tier(playerID string) string {
@@ -52,6 +60,17 @@ func Tier(playerID string) string {
 
 // Upgraded reports whether an Upgrade reaches this player (three in ten do).
 func Upgraded(playerID string) bool { return hash(playerID)/7%10 < 3 }
+
+// NewPlayer reports whether a player's profile may be published late (two in
+// ten are).
+func NewPlayer(playerID string) bool { return hash(playerID)/70%10 < 2 }
+
+// Deleted reports whether the player deleted their account (one in 25 did).
+func Deleted(playerID string) bool { return hash(playerID)/700%25 == 0 }
+
+// Fingerprint is an event's part of its player's fingerprint: FNV-1a 64 of
+// the event ID, as a Java long. studio.Studio has the same function.
+func Fingerprint(eventID string) int64 { return int64(hash(eventID)) }
 
 func hash(s string) uint64 {
 	h := fnv.New64a()
@@ -74,6 +93,8 @@ var Funcs = map[string]func(Input) referee.Truth{
 	"enriched":       Enriched,
 	"leaderboard":    Leaderboard,
 	"tier_purchases": TierPurchases,
+	"player_ledger":  PlayerLedger,
+	"badges":         Badges,
 }
 
 // events are the rows a correct job counts: no second copies, no poison.
@@ -114,6 +135,20 @@ func PlayerEvents(in Input) referee.Truth {
 	t := referee.Truth{Key: []string{"player_id"}, Want: map[string]referee.Want{}}
 	for p, c := range n {
 		t.Want[p] = referee.Want{Cols: map[string]string{"events": num(c)}, ReadyAt: last[p]}
+	}
+	return t
+}
+
+// PlayerLedger is PlayerEvents plus the fingerprint of the player's events:
+// the sum of theirs, which overflows as Java's does.
+func PlayerLedger(in Input) referee.Truth {
+	t := PlayerEvents(in)
+	sums := map[string]int64{}
+	for _, r := range in.events() {
+		sums[r.Key] += Fingerprint(r.EventID)
+	}
+	for p, w := range t.Want {
+		w.Cols["fingerprint"] = num(sums[p])
 	}
 	return t
 }
@@ -324,12 +359,17 @@ func Flagged(in Input) referee.Truth {
 	return t
 }
 
-// Enriched: every finished match with its player's tier from the service.
+// Enriched: every finished match with its player's tier from the service, or
+// Unknown if the service knows no such player.
 func Enriched(in Input) referee.Truth {
 	t := referee.Truth{Key: []string{"event_id"}, Want: map[string]referee.Want{}}
 	for _, r := range in.events() {
 		if r.EventType == string(sim.MatchEnd) {
-			t.Want[r.EventID] = referee.Want{Cols: map[string]string{"player_id": r.Key, "tier": Tier(r.Key)}, ReadyAt: r.SentAt}
+			tier := Tier(r.Key)
+			if in.Deleted && Deleted(r.Key) {
+				tier = Unknown
+			}
+			t.Want[r.EventID] = referee.Want{Cols: map[string]string{"player_id": r.Key, "tier": tier}, ReadyAt: r.SentAt}
 		}
 	}
 	return t
@@ -400,7 +440,69 @@ func TierPurchases(in Input) referee.Truth {
 				tier = Platinum
 			}
 		}
-		t.Want[r.EventID] = referee.Want{Cols: map[string]string{"player_id": r.Key, "tier": tier}, ReadyAt: r.SentAt}
+		ready := r.SentAt
+		if NewPlayer(r.Key) {
+			ready = later(ready, in.Registered)
+		}
+		t.Want[r.EventID] = referee.Want{Cols: map[string]string{"player_id": r.Key, "tier": tier}, ReadyAt: ready}
 	}
 	return t
+}
+
+// BadgeWins is how many matches in a row a badge takes.
+const BadgeWins = 3
+
+// Badges: one per BadgeWins matches that a player won in a row, named by the
+// last of them. After a badge, or a lost match, the count starts again.
+// Matches count in the order in which they ended; those that ended in the
+// same millisecond, in the order of their event IDs.
+func Badges(in Input) referee.Truth {
+	t := referee.Truth{Key: []string{"match_id"}, Want: map[string]referee.Want{}, Ignore: map[string]bool{}}
+	rows := in.events()
+	closed := in.closed(rows)
+	ends := map[string][]ledger.Row{}
+	for _, r := range rows {
+		if r.EventType == string(sim.MatchEnd) {
+			ends[r.Key] = append(ends[r.Key], r)
+		}
+	}
+	for player, evs := range ends {
+		sort.Slice(evs, func(i, j int) bool {
+			if a, b := evs[i].EventTime.UnixMilli(), evs[j].EventTime.UnixMilli(); a != b {
+				return a < b
+			}
+			return evs[i].EventID < evs[j].EventID
+		})
+		wins, ready := 0, time.Time{}
+		for _, r := range evs {
+			if r.Result != "win" {
+				wins, ready = 0, time.Time{}
+				continue
+			}
+			wins++
+			ready = later(ready, r.SentAt)
+			if wins < BadgeWins {
+				continue
+			}
+			if r.EventTime.After(closed) {
+				t.Ignore[r.MatchID] = true // no watermark may ever pass it
+			} else {
+				t.Want[r.MatchID] = referee.Want{Cols: map[string]string{"player_id": player}, ReadyAt: ready}
+			}
+			wins, ready = 0, time.Time{}
+		}
+	}
+	return t
+}
+
+// DeadLetters counts the records that are not events, by the hash of their
+// value.
+func DeadLetters(rows []ledger.Row) map[uint64]int {
+	out := map[uint64]int{}
+	for _, r := range rows {
+		if r.Kind == ledger.Poison {
+			out[r.ValueHash]++
+		}
+	}
+	return out
 }

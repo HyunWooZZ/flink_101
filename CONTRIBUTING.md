@@ -15,7 +15,11 @@ This page is for people who build Flink Quest. Learners do not need it.
 
 `go test ./internal/quest` checks that these agree: every heading a quest names exists, every `TODO(L5-2a)` belongs to a quest and step, every SLI is known.
 
-**Quest IDs never change.** Learners' records are keyed by them.
+**Quest IDs never change.** Learners' records are keyed by them. A quest that is added later gets the next number, wherever it stands in `level.yaml`: that file's order is the learner's order.
+
+**A boss asks for something new.** If it plays the same job as the mission, the mission's solution is one of its wrong variants in `expect.txt`.
+
+**Notes get a review.** Tutorials, explorations, and quizzes cannot be graded, so `spoilers/` says what learners could have found. An exploration that compares runs names them under `compare:`, and quest checks that they were played.
 
 ## Is it fair?
 
@@ -29,7 +33,7 @@ final         L5-2   pass
 final         unit   pass
 ```
 
-A failing variant names the SLI it must miss. Failing for another reason proves nothing. `unit` runs the level's unit tests.
+A failing variant names the SLI it must miss. Failing for another reason proves nothing. `unit` runs the level's unit tests, and `build` stands for a job that does not compile or does not exist.
 
 ```bash
 gh workflow run levels.yml -f levels=L5,L6           # play levels in CI
@@ -37,11 +41,15 @@ gh workflow run levels.yml -f levels=L5 -f quests=L5-4
 scripts/verify-level.sh L5-survive-the-crash L5-4    # the same, in a Codespace with solutions/ checked out
 ```
 
+On any other branch, CI takes the solutions from the branch `solutions-<branch>` if there is one, so a level and its solution can change together before either is merged.
+
 A push to `main` plays the levels it can affect (`scripts/ci-levels.sh`). `[skip levels]` in the commit message plays none.
 
 ## A new kind of quest
 
 Most need only an answer key in `internal/truth`: a function from the ledger to the wanted results, with a test. Name it in `Funcs`, and use it as `truth:` in `level.yaml`. New failures go into `play.chaos` in `internal/quest/run.go` and into `ChaosActions`.
+
+Besides the usual run there are `kind: operator` (L12), `kind: cdc` (L11), `kind: backfill` (the traffic is over before the job starts, L7-6), and `blank: true` (the learner creates the program, L16-5).
 
 ## Titles
 

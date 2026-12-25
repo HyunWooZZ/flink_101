@@ -15,7 +15,9 @@
 # Variant "starter" is the code as shipped. Any other variant is a directory
 # solutions/<level>/<variant>/ whose files are copied over levels/<level>/.
 # If the variant has a setup.sh, it runs first and is not copied (the raid
-# collects other levels' solutions this way).
+# collects other levels' solutions this way). Files that a variant adds stay
+# for the ones after it: a level whose starter has no such file lists starter
+# first (L16-5).
 set -euo pipefail
 
 LEVEL="$1"

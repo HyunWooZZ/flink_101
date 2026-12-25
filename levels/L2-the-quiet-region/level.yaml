@@ -80,6 +80,7 @@ quests:
       Run L2-2 with bounds of 0, 1, 4, and 12 seconds, and compare how many windows are wrong and how
       late the results are.
     read: ["2. The watermark"]
+    compare: {quest: L2-2, runs: 3}
     answer: ["L2-3 Comparison"]
 
   - id: L2-4

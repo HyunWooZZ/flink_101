@@ -24,6 +24,7 @@ const Addr = "0.0.0.0:18080"
 type Behavior struct {
 	Latency    time.Duration
 	ErrorRatio float64 // share of requests answered with HTTP 503
+	Deleted    bool    // deleted accounts are answered with HTTP 404
 }
 
 // Service answers GET /players/<id> with the player's tier.
@@ -86,6 +87,10 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if rand.Float64() < b.ErrorRatio {
 		s.Errors.Add(1)
 		http.Error(w, "try again later", http.StatusServiceUnavailable)
+		return
+	}
+	if b.Deleted && truth.Deleted(id) {
+		http.Error(w, "no such player", http.StatusNotFound)
 		return
 	}
 	w.Header().Set("content-type", "application/json")

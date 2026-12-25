@@ -9,6 +9,7 @@ sla: |
   Our promise to the community team, who read studio.player_ledger:
   - Every player's row is right, whoever is famous today.
   - It is at most 15 seconds behind, and 45 on a night with a crash.
+  - On the night of the final, the row also has a fingerprint, so that the auditors can check it.
 
 quests:
   - id: L13-1
@@ -70,6 +71,7 @@ quests:
       Run the starter with checkpoints every three seconds, first as it is and then with unaligned
       checkpoints. Compare how long they take while the job is backpressured, and find out why.
     read: ["4. Barriers in a traffic jam"]
+    compare: {quest: L13-2, runs: 2}
     answer: ["L13-3 Comparison"]
 
   - id: L13-4
@@ -77,10 +79,11 @@ quests:
     title: Everybody watches
     points: 50
     goal: |
-      The evening starts calm. After 15 seconds the final begins: the traffic doubles, and nine events
-      in ten belong to three players. Then a TaskManager crashes. The ledger must be right, and never
-      more than 45 seconds behind.
-    read: ["2. Skew", "3. Do less before you do more"]
+      The auditors want one more column, fingerprint: the sum of Studio.fingerprint(event) over a
+      player's events. Each call takes more than a millisecond. The evening starts calm; after 15
+      seconds the final begins, the traffic doubles, and nine events in ten belong to three players.
+      Then a TaskManager crashes. The ledger must be right, and never more than 45 seconds behind.
+    read: ["2. Skew", "3. Do less before you do more", "5. Work that any task can do"]
     predict: ["L13-4 Prediction"]
     answer: ["L13-4 Retrospective"]
     run:
@@ -88,13 +91,13 @@ quests:
       topic: {name: game.events, partitions: 4}
       output: {name: studio.player_ledger, partitions: 2}
       parallelism: 4
-      events: 120000
+      events: 150000
       rate: 1200
       seed: 134
       hot_key_ratio: 0.1
       timeout: 120s
       drain_timeout: 60s
-      truth: player_events
+      truth: player_ledger
       mode: upsert
     chaos:
       - at: 15s
@@ -112,7 +115,12 @@ quests:
         op: "<="
         target: 0
         unit: players
-        why: What waits in memory for the next write must survive the crash.
+        why: What waits in memory for the next write must survive the crash, and the fingerprint shows every event that does not.
+      - sli: missing_columns
+        op: "<="
+        target: 0
+        unit: columns
+        why: The auditors read fingerprint.
       - sli: restored_from_checkpoint
         op: ">="
         target: 1

@@ -18,11 +18,23 @@ L7-2:
     renamed field is a removed one and a new one: no error, and every count starts from zero.
     That is why "it started" is not a test for a release. Compare results.
 
+L7-3:
+  review: |
+    All four start, and one of them is a disaster. A new operator without state has nothing to look
+    for in the savepoint. A removed field is dropped, which is fine if nobody needs it any more and
+    final if somebody does. Another parallelism only spreads the keys over other tasks.
+    keyBy(e -> e.serverId) starts as well: the old key was a String, the new one is a String, and
+    that is all Flink compares. But the state is filed under player IDs, and nobody asks for those
+    any more. Every count begins at zero, without an error, and the old state stays in the job for
+    good. Flink would only have refused a key of another type. This is why a release needs a
+    comparison of results, and why a new key means a new uid and a new start.
+
 L7-4:
   hints:
     - "If L7-2 passes, look at which of the three moments is slow, and which one loses its state."
     - "The first crash is 15 seconds in and the release comes 25 seconds later. Is the job running again by then? Version 1 is not yours to change; version 2's recovery is."
-    - "Version 2 needs what version 1 has: checkpoints every few seconds. Its first one after the release is what the second crash goes back to."
+    - "The second crash hits version 2. Compare the two main methods line by line: what does version 1 do every three seconds that version 2 does not? L7-2 never asked for it."
+    - "env.enableCheckpointing(...) in version 2 as well. A job without checkpoints is not restarted after a failure, and the savepoint of the release does not change that."
   review: |
     A savepoint is a starting point, not a safety net: after the release, only the new version's own
     checkpoints protect it. Keep the savepoint anyway. If version 2 turns out to be wrong, it is
@@ -37,3 +49,18 @@ L7-5:
     3. It lets a job start although some state in the savepoint has no operator any more. Right
        after removing an operator on purpose; dangerous as a habit, because it also hides a
        missing or changed uid.
+
+L7-6:
+  hints:
+    - "Two different things are too much: rows that say something on the way to the result, and copies that are counted. And one thing is missing: an end. Start with the end."
+    - "The builder of a Kafka source takes the offsets at which to stop. https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/connectors/datastream/kafka/#boundedness"
+    - "Now the job ends, and leaves a row per event. When Flink knows that the input ends, a keyed reduce can wait for the last record of a key. https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/dev/datastream/execution_mode/"
+    - "setBounded(OffsetsInitializer.latest()) on the source, env.setRuntimeMode(RuntimeExecutionMode.BATCH) in main, and one more step before the count: keyBy(eventId), and keep one event per key. In batch mode, reduce((first, copy) -> first) does that; the function of L4-2 does it in both modes."
+  review: |
+    The logic of a backfill is that of the live job; what differs is that the input ends. Batch mode
+    uses that: it sorts by key, works through one key after the other, forgets a key's state when it
+    is done, and needs no checkpoints, because a step that fails can read its input again. In
+    streaming mode the same program is right in the end too, after a row for every event on
+    the way; for a table with a key that would do. Two things to remember for a real one: the topic must
+    still have everything (retention), and the live job goes on counting while you correct the
+    past, so note the offsets at which the backfill stopped.

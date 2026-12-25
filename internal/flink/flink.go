@@ -12,6 +12,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/textproto"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -412,6 +413,36 @@ func (c *Client) Checkpoints(ctx context.Context, id string) (Checkpoints, error
 	var out Checkpoints
 	err := c.call(ctx, http.MethodGet, "/jobs/"+id+"/checkpoints", nil, &out)
 	return out, err
+}
+
+// UserMetric adds up a metric that the job's own code registered as name, over
+// all tasks. ok is false while no operator reports it. An operator's metric is
+// called <operator>.<name>, or <operator>.<groups>.<name>.
+func (c *Client) UserMetric(ctx context.Context, d Detail, id, name string) (sum float64, ok bool, err error) {
+	for _, v := range d.Vertices {
+		path := "/jobs/" + id + "/vertices/" + v.ID + "/subtasks/metrics"
+		var known []struct {
+			ID string `json:"id"`
+		}
+		if err := c.call(ctx, http.MethodGet, path, nil, &known); err != nil {
+			return sum, ok, err
+		}
+		for _, m := range known {
+			if !strings.HasSuffix(m.ID, "."+name) {
+				continue
+			}
+			var got []struct {
+				Sum float64 `json:"sum"`
+			}
+			if err := c.call(ctx, http.MethodGet, path+"?agg=sum&get="+url.QueryEscape(m.ID), nil, &got); err != nil {
+				return sum, ok, err
+			}
+			for _, g := range got {
+				sum, ok = sum+g.Sum, true
+			}
+		}
+	}
+	return sum, ok, nil
 }
 
 // Restarts returns the job's numRestarts metric, 0 while it has none.

@@ -1,6 +1,6 @@
 # L11 · Follow the Table
 
-> 📖 Not in the book. Read Flink CDC's [Postgres connector](https://nightlies.apache.org/flink/flink-cdc-docs-release-3.6/docs/connectors/flink-sources/postgres-cdc/) and Iceberg's [Flink writes](https://iceberg.apache.org/docs/latest/flink-writes/)
+> 📖 Not in the book. Read Flink CDC's [Postgres connector](https://nightlies.apache.org/flink/flink-cdc-docs-release-3.7/docs/connectors/flink-sources/postgres-cdc/) and Iceberg's [Flink writes](https://iceberg.apache.org/docs/latest/flink-writes/)
 > 🎯 Quests: L11-1 🟢 · L11-2 🔵 · L11-3 🗺️ · L11-4 💀 · L11-5 🧠
 > ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
 
@@ -31,6 +31,12 @@ The sink writes files all the time and commits them when a checkpoint is complet
 ### 4. What stays behind
 
 Every commit leaves data files, delete files, and a snapshot. A commit every ten seconds is 8,640 snapshots a day, and readers must merge more and more small files. Somebody has to rewrite files and expire snapshots; Iceberg's Flink module can do it in the same job (table maintenance), or a separate job does.
+
+### 5. One reader, two tables
+
+Every job that follows the log needs a slot of its own, and the database keeps the log for the slowest of them. So one reader should feed every table that you make from it. A script may have several `INSERT INTO` statements: quest puts them into one job (in the SQL client you would write `EXECUTE STATEMENT SET BEGIN ... END;`), and the planner reads a table once that several of them use. One checkpoint then commits all of them.
+
+An aggregation over a table that changes takes rows back. When a player goes from level 3 to level 4, the source says `-U` with the old row and `+U` with the new one, and `GROUP BY level` answers with a smaller sum for level 3 and a bigger one for level 4. When the last player leaves a level, its row goes (`-D`). The sink must be able to replace and delete, by the key of the **result**.
 
 ## Quests
 

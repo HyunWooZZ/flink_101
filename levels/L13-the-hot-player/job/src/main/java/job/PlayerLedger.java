@@ -43,7 +43,8 @@ public class PlayerLedger {
         DataStream<Count> ones = events.map(e -> new Count(e.playerId, 1)).name("one event");
         // TODO(L13-2): one event, one write. For a player with 400 events per
         // second, that is more than a second of writing in every second.
-        // TODO(L13-4): whatever you hold back must survive a crash.
+        // TODO(L13-4): the auditors want one more column. Which tasks would have to
+        // do that work here, and how much of it would each of them get?
         return ones.keyBy(c -> c.playerId).process(new Ledger()).uid("ledger").name("write to the ledger");
     }
 

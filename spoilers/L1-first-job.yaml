@@ -20,6 +20,15 @@ L1-2:
     without a map of your own. From L5 on, that difference decides whether a crash loses the
     counts. rebalance is right where any task can do the work, such as parsing.
 
+L1-3:
+  review: |
+    With the reference solution, chaining leaves two boxes: the source with the map, and the count
+    with the sink. Tasks are boxes times parallelism (2, 4, and 8), and slots in use are the
+    parallelism (1, 2, and 4), because a slot holds one task of every box. Without chaining there
+    are five boxes and 10 tasks at parallelism 2, still in two slots: more threads and more
+    serialization for the same work, and a UI that shows each step on its own. That is what it is
+    good for, for an afternoon. Parallelism costs slots, and slots cost machines.
+
 L1-4:
   review: |
     1. The topic's keys put a player into one partition, and one source task reads it. That holds

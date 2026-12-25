@@ -1,7 +1,7 @@
 # L8 · Two Streams
 
 > 📖 Read first: *Stream Processing with Apache Flink*, chapter 6, "Joining Streams on Time", and chapter 7, "Using Connected Broadcast State", then Flink's [Joining](https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/dev/datastream/operators/joining/) and [The broadcast state pattern](https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/dev/datastream/fault-tolerance/broadcast_state/)
-> 🎯 Quests: L8-1 🟢 · L8-2 🔵 · L8-3 🗺️ · L8-4 💀 · L8-5 🧠
+> 🎯 Quests: L8-1 🟢 · L8-2 🔵 · L8-3 🗺️ · L8-4 💀 · L8-5 🧠 · L8-6 🔵
 > ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
 
 ## The story
@@ -47,6 +47,28 @@ Nothing leaves it by itself. If you remove old entries, decide by the broadcast 
 
 Two tasks receive the same rule at slightly different moments, and a crash moves those moments again. If a rule counts "from when it arrives", the same purchase is judged differently on different days. Give the rule a **time of its own** (`validFrom`), publish it a little before, and judge each event by the rule that held at the event's time. Then the answer depends on the data and not on the network.
 
+### 5. Two keyed streams and your own state
+
+Broadcast state is for small tables. If both sides are big, key both by the same thing, and connect them:
+
+```java
+purchases.keyBy(p -> p.playerId)
+        .connect(profiles.keyBy(p -> p.playerId))
+        .process(new KeyedCoProcessFunction<String, Purchase, Profile, Result>() { ... })
+```
+
+`processElement1` gets the one stream, `processElement2` the other, and both see the **same keyed state**: that of the current player. Nothing says which one is called first, so each of them must cope with being the first.
+
+| State | Per key | Use it for |
+|---|---|---|
+| `ValueState<T>` | one value | the newest of something |
+| `ListState<T>` | a list: `add`, `get`, `update` | records that wait for something |
+| `MapState<K, V>` | a map: single entries are read and written | several versions, or things to find by a name |
+
+A `ValueState` that holds a list or a map works too, and reads and writes all of it for every record. With RocksDB (L14) that is the difference between fast and slow.
+
+Whatever waits needs an end. Decide what happens to a purchase whose profile never comes: a timer (L4) can write it without a tier, and somebody can ask why.
+
 ## Quests
 
 `quest show` is the brief for each quest: the traffic, the steps, where the code is, and the SLOs. Below is only what a terminal shows badly: commands, longer reading, and tables.
@@ -79,11 +101,12 @@ make test L=L8
 
 - `between` takes a `Duration`; `Time` is gone in 2.x.
 - Broadcast state still lives on the heap, whatever the state backend is.
+- The book connects two keyed streams with a `CoProcessFunction`. `KeyedCoProcessFunction` does the same, and also knows the key when a timer fires.
 - Flink 2.x SQL has **delta joins** and **multi-way joins**, which cut the state of regular joins by looking the other side up in a store or by sharing it.
 
 ## Why this way? / Other options
 
-**The six questions:** 1 is an interval join. 2 is keyed state with the newest player record, or a temporal join in SQL. 3 is a window join, or better one aggregation over both. 4 is broadcast state. 5 is a process function with a timer, because no join reports what did not come (`LEFT` interval joins in SQL do). 6 needs a regular join and its unlimited state, so ask first whether "however late" is really meant.
+**The six questions:** 1 is an interval join. 2 is keyed state with the newest player record (L8-6), or a temporal join in SQL (L10). 3 is a window join, or better one aggregation over both. 4 is broadcast state. 5 is a process function with a timer, because no join reports what did not come (`LEFT` interval joins in SQL do). 6 needs a regular join and its unlimited state, so ask first whether "however late" is really meant.
 
 **Why may an event not write broadcast state?** All tasks must hold the same copy. An event reaches one task only, so its write would make that copy different from the others.
 

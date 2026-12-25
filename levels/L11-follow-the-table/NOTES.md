@@ -21,7 +21,7 @@
 
 ## L11-4 Prediction
 
-> The machine dies while half the table is copied. Which half is copied again?
+> The machine dies while half the table is copied. Which half is copied again? And a player goes from level 3 to level 4: which rows of level_stats change, and to what?
 
 ## L11-4 Retrospective
 

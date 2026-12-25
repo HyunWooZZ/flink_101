@@ -1,7 +1,7 @@
 # L7 · Ship It
 
 > 📖 Read first: *Stream Processing with Apache Flink*, chapter 7, "Evolving Stateful Applications", and chapter 10, "Managing Savepoints", then Flink's [Savepoints](https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/ops/state/savepoints/)
-> 🎯 Quests: L7-1 🟢 · L7-2 🔵 · L7-3 🗺️ · L7-4 💀 · L7-5 🧠
+> 🎯 Quests: L7-1 🟢 · L7-2 🔵 · L7-3 🗺️ · L7-4 💀 · L7-5 🧠 · L7-6 🔵
 > ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
 
 ## The story
@@ -46,6 +46,24 @@ A class that is not a POJO falls back to Kryo, which can do none of this. `pipel
 
 Another **key** type, another state type under the same name, or a smaller maximum parallelism than before. Then you need a way around: process the topic again from the start, or rewrite the savepoint with the State Processor API.
 
+Flink compares IDs, names, and types, and nothing else. It cannot know what a value means. So "it started" says little: compare the results.
+
+### 5. A job that ends
+
+The same job can work through a topic's past. Two settings make it a **backfill**:
+
+- **A bounded source.** `setBounded(...)` on the source's builder names the offsets at which each partition ends. Without it, a Kafka source waits for more, forever. `Studio.eventsBuilder(args)` is `Studio.events(args)` before its `build()`.
+- **Batch mode.** `env.setRuntimeMode(RuntimeExecutionMode.BATCH)` tells Flink that the input ends. It then sorts by key and works through one key after the other.
+
+| | Streaming | Batch |
+|---|---|---|
+| A keyed `reduce` emits | the new value after every record | the final value, once per key |
+| Keyed state | lives until somebody clears it | lives while its key is worked on |
+| After a failure | back to the newest checkpoint | the failed step runs again; there are no checkpoints |
+| Watermarks | rise with the events | jump to the end when all events are read |
+
+Write the corrected rows to a new topic or table, compare, and only then let the readers switch.
+
 ## Quests
 
 `quest show` is the brief for each quest: the traffic, the steps, where the code is, and the SLOs. Below is only what a terminal shows badly: commands, longer reading, and tables.
@@ -81,13 +99,15 @@ The topics exist after the first `quest check L7-2`.
 | a field removed from `Totals` | | |
 | `env.setParallelism(4)` | | |
 
+Look at quest's `wrong` as well as at the start: which of these changes started and was not right?
+
 ## Test without the lab
 
 ```bash
 make test L=L7
 ```
 
-The tests cannot see the release itself: they know only version 2. That is the point of this level.
+The tests cannot see the release itself: they know only version 2. That is the point of this level. The backfill's test runs your `build` method in batch mode.
 
 ## What changed since the book
 
@@ -96,12 +116,13 @@ The tests cannot see the release itself: they know only version 2. That is the p
 - When a job starts from a savepoint, it can **claim** it: Flink then owns it and may delete it later. The default leaves it alone.
 - POJO and Avro state can evolve. The book still had to say that only Avro could.
 - The Kubernetes operator (L12) does stop, savepoint, and restore for you.
+- The DataSet API was the book's way to process a bounded input. It is gone: the DataStream API runs in both modes.
 
 ## Why this way? / Other options
 
 **No uid in production?** Read the generated IDs from the savepoint or the logs and pin them with `setUidHash`. Then add proper ones with the next release.
 
-**Why not just process everything again?** Sometimes that is the best release: a new job reads the topic from the start into a new output, and the readers switch when it has caught up (blue/green). It needs a topic that still has everything, twice the resources for a while, and readers that can switch.
+**Why not just process everything again?** Sometimes that is the best release: a new job reads the topic from the start into a new output, and the readers switch when it has caught up (blue/green). It needs a topic that still has everything, twice the resources for a while, and readers that can switch. If you only need the corrected past and not a job that goes on, it is the backfill of L7-6.
 
 **What does `allowNonRestoredState` do?** It starts the job although some of the savepoint's state has no owner. Use it when you removed an operator on purpose, and never to make an error go away.
 

@@ -47,14 +47,40 @@ type Quest struct {
 	// Predict lists NOTES.md sections that must be written before a run.
 	Predict []string `yaml:"predict"`
 	// Answer lists NOTES.md sections that must be written to pass.
-	Answer []string    `yaml:"answer"`
-	Run    *Run        `yaml:"run"`
-	SLOs   []SLO       `yaml:"slos"`
-	Chaos  []ChaosStep `yaml:"chaos"`
+	Answer []string `yaml:"answer"`
+	// Compare is what an exploration's notes are about: runs of a graded
+	// quest that the learner played to compare them.
+	Compare *Compare    `yaml:"compare"`
+	Run     *Run        `yaml:"run"`
+	SLOs    []SLO       `yaml:"slos"`
+	Chaos   []ChaosStep `yaml:"chaos"`
 	// Hints and Review live in spoilers/<level>.yaml, so that a learner who
 	// opens level.yaml does not read them by accident.
 	Hints  []string `yaml:"-"`
 	Review string   `yaml:"-"`
+}
+
+// Compare asks for Runs checks of Quest, because notes that compare runs
+// nobody played are worth nothing. If Quest comes before the exploration in
+// its level, only the checks after its first pass count.
+type Compare struct {
+	Quest string `yaml:"quest"`
+	Runs  int    `yaml:"runs"`
+}
+
+// want says in words which runs q's comparison needs: "L5-2 3 times or more".
+func (c *Compare) want(l *Level, q *Quest) string {
+	s := fmt.Sprintf("%s %s or more", c.Quest, times(c.Runs))
+	if !l.after(c.Quest, q.ID) {
+		s += " after you passed it"
+	}
+	return s
+}
+
+// after reports whether quest a comes after quest b in the level.
+func (l *Level) after(a, b string) bool {
+	at := func(id string) int { return slices.IndexFunc(l.Quests, func(q Quest) bool { return q.ID == id }) }
+	return at(a) > at(b)
 }
 
 // Run describes one play: a job of the learner's, the traffic it reads, and
@@ -69,10 +95,16 @@ type Quest struct {
 // FlinkDeployment; the Kubernetes operator runs it as an application cluster.
 //
 // Kind "cdc": quest changes the players table in PostgreSQL, and Script keeps
-// the Iceberg table Table in step with it.
+// the Iceberg table Table in step with it, and Summary with its totals.
+//
+// Kind "backfill": the traffic is over before the job starts. The job works
+// through the topic once and must end by itself.
 type Run struct {
-	Kind       string `yaml:"kind"`
-	Program    string `yaml:"program"`
+	Kind    string `yaml:"kind"`
+	Program string `yaml:"program"`
+	// Blank says that the learner creates Program: the repository has no
+	// directory for it.
+	Blank      bool   `yaml:"blank"`
 	Script     string `yaml:"script"`
 	Deployment string `yaml:"deployment"`
 	// Upgrade is the program that upgrade_job starts from a savepoint of
@@ -91,9 +123,14 @@ type Run struct {
 
 	Topic  TopicSpec `yaml:"topic"`
 	Output TopicSpec `yaml:"output"`
-	Events int64     `yaml:"events"`
-	Rate   float64   `yaml:"rate"`
-	Seed   int64     `yaml:"seed"`
+	// DeadLetters is a second output: every record that is not an event,
+	// byte for byte.
+	DeadLetters *TopicSpec `yaml:"dead_letters"`
+	// Metric is a metric of its own that the job must report.
+	Metric string  `yaml:"metric"`
+	Events int64   `yaml:"events"`
+	Rate   float64 `yaml:"rate"`
+	Seed   int64   `yaml:"seed"`
 	// Players is the size of the world, 10,000 by default.
 	Players int `yaml:"players"`
 	// Timeout is how long the traffic may take, DrainTimeout how long the
@@ -121,8 +158,10 @@ type Run struct {
 	// Rules is a topic of flagging rules; the first one, MinAmount, is
 	// there before the job starts.
 	Rules *RulesSpec `yaml:"rules"`
-	// Profiles is a topic with every player's tier.
-	Profiles string `yaml:"profiles"`
+	// Profiles is a topic with every player's tier. With LateProfiles, those
+	// of new players only come with the chaos step register_players.
+	Profiles     string `yaml:"profiles"`
+	LateProfiles bool   `yaml:"late_profiles"`
 	// Service starts the player profile service.
 	Service *ServiceSpec `yaml:"service"`
 
@@ -130,6 +169,8 @@ type Run struct {
 	// that Table must follow.
 	Table   string `yaml:"table"`
 	Changes int    `yaml:"changes"`
+	// Summary is a second table: players and coins per level.
+	Summary string `yaml:"summary"`
 }
 
 type RulesSpec struct {
@@ -140,6 +181,9 @@ type RulesSpec struct {
 type ServiceSpec struct {
 	Latency    Duration `yaml:"latency"`
 	ErrorRatio float64  `yaml:"error_ratio"`
+	// Deleted makes the service answer 404 for players who deleted their
+	// accounts (truth.Deleted).
+	Deleted bool `yaml:"deleted"`
 }
 
 type TopicSpec struct {
@@ -159,6 +203,18 @@ type Step struct {
 
 // completedSLO is graded in every run, on top of the quest's own SLOs.
 var completedSLO = SLO{SLI: "completed", Op: ">=", Target: 1, Why: "exits without error within the time limit"}
+
+// testsSLO is graded in every run whose programs have unit tests.
+var testsSLO = SLO{SLI: "failed_tests", Op: "<=", Unit: "tests", Why: "The unit tests say what the job must do with any input. The lab only shows what it does with tonight's."}
+
+// graded are the SLOs of a check: those of every run, and the quest's own.
+func (q *Quest) graded(sli map[string]float64) []SLO {
+	out := []SLO{completedSLO}
+	if _, ok := sli[testsSLO.SLI]; ok {
+		out = append(out, testsSLO)
+	}
+	return append(out, q.SLOs...)
+}
 
 // SLO is one objective on one SLI measured by the referee.
 type SLO struct {
@@ -184,7 +240,8 @@ type ChaosStep struct {
 	// Dials are generator dials set_dials changes from now on, by their
 	// JSON names (internal/chaos).
 	Dials map[string]any `yaml:"dials"`
-	// Count is how many TaskManagers scale_taskmanagers leaves running.
+	// Count is how many TaskManagers scale_taskmanagers leaves running, or
+	// how many partitions the topic has after grow_topic.
 	Count int `yaml:"count"`
 	// Latency and ErrorRatio are how the profile service answers from now
 	// on, for set_service.
@@ -200,6 +257,7 @@ type ChaosStep struct {
 var ChaosActions = []string{
 	"kill_taskmanager", "kill_jobmanager", "scale_taskmanagers", "set_dials", "upgrade_job",
 	"publish_rule", "upgrade_players", "set_service", "upgrade_deployment", "kill_app_jobmanager",
+	"register_players", "grow_topic",
 }
 
 type Duration struct{ time.Duration }

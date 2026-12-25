@@ -18,6 +18,17 @@ L12-2:
     it. The difference is that you describe the wanted state and somebody else walks there, also at
     three in the morning, and also if the first attempt fails.
 
+L12-3:
+  review: |
+    A recommendation that can be defended: an application cluster per job, with the operator, and a
+    session cluster for the SQL client and for trying things out. Session: one bad job takes the
+    others down, a new Flink version is one evening for all eleven jobs, and it is the cheapest, since
+    small jobs share machines. Application: each job fails, scales, and is upgraded alone, a
+    release is a pull request, and every job pays for a JobManager of its own. Managed: somebody
+    else is on call for the cluster (not for your job), for more money per hour and with
+    versions and settings that they choose. With eleven small jobs and one engineer, money is
+    rarely the argument against it. Being unable to change a setting at night may be.
+
 L12-4:
   hints:
     - "Kubernetes starts a new JobManager pod by itself. What does the new one know?"

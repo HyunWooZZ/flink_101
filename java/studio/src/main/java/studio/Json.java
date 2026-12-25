@@ -72,6 +72,19 @@ public final class Json {
         }
     }
 
+    /** Reads a player's profile, or returns null if the record is not one. */
+    public static Profile profile(byte[] json) {
+        try {
+            JsonNode n = MAPPER.readTree(json);
+            if (n == null || !n.hasNonNull("player_id") || !n.hasNonNull("tier") || !n.hasNonNull("valid_from")) {
+                return null;
+            }
+            return new Profile(n.get("player_id").asText(), n.get("tier").asText(), time(n.get("valid_from").asText()));
+        } catch (IOException | RuntimeException notAProfile) {
+            return null;
+        }
+    }
+
     /** Milliseconds since 1970 of an ISO-8601 timestamp. */
     public static long time(String iso) {
         return OffsetDateTime.parse(iso).toInstant().toEpochMilli();

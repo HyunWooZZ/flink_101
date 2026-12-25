@@ -30,9 +30,9 @@ A task only knows the records it received. To count per player, all records of a
 
 | | Goes to | Use it for |
 |---|---|---|
-| forward (the default) | the task with the same number | chaining, no network |
+| forward (the default between operators of the same parallelism) | the task with the same number | chaining, no network |
 | `keyBy` | the task that owns the key | anything per key |
-| `rebalance` | the next task in turn | even load, when any task can do the work |
+| `rebalance` (the default when the parallelism changes) | the next task in turn | even load, when any task can do the work |
 | `broadcast` | every task | rules and settings (L8) |
 
 ### 4. Slots, parallelism, and chains
@@ -78,7 +78,7 @@ In `main`, try `env.setParallelism(1)` and `env.setParallelism(4)`, then `env.di
 ./gradlew :levels:L1-first-job:job:test
 ```
 
-`MiniJob` runs your `build` method on a small Flink inside the test. It fails with the starter code for the same reason the quest does.
+`MiniJob` runs your `build` method on a small Flink inside the test. It fails with the starter code for the same reason the quest does. `quest check` runs a job's unit tests too, and they must pass: tonight's traffic cannot show everything that a job does wrong.
 
 ## What changed since the book
 
@@ -88,7 +88,7 @@ In `main`, try `env.setParallelism(1)` and `env.setParallelism(4)`, then `env.di
 
 ## Why this way? / Other options
 
-**The topic is keyed by player already. Why keyBy again?** Because it only happens to work without. A step that spreads records out, a source that reads two topics, or a new key in the topic breaks it silently. `keyBy` says what the count needs. If you know that the partitioning is right and want to save the shuffle, `DataStreamUtils.reinterpretAsKeyedStream` exists, with the risk being yours.
+**The topic is keyed by player already. Why keyBy again?** Because it only happens to work without. Take the starter's `rebalance` out and add nothing: the numbers in the lab are right, and the unit test, whose events come in no such order, still fails. A step that spreads records out, a source that reads two topics, or a new key in the topic breaks it silently. `keyBy` says what the count needs. If you know that the partitioning is right and want to save the shuffle, `DataStreamUtils.reinterpretAsKeyedStream` exists, with the risk being yours.
 
 **What if the source has more tasks than the topic has partitions?** A partition is read by exactly one source task, so the extra ones have nothing to do. Give the source at most as many tasks as partitions; the operators after `keyBy` can have more.
 

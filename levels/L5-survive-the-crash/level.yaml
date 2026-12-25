@@ -81,6 +81,7 @@ quests:
       Run L5-2 with a checkpoint every second, every ten seconds, and every minute, and compare what
       quest prints about the checkpoints and the slowest result. Write down when you would pick which.
     read: ["3. The interval is a trade"]
+    compare: {quest: L5-2, runs: 3}
     answer: ["L5-3 Comparison"]
 
   - id: L5-4

@@ -25,7 +25,8 @@ public class PlayerTotals {
     public static void main(String[] argv) throws Exception {
         ParameterTool args = ParameterTool.fromArgs(argv);
         StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
-        env.enableCheckpointing(3_000);
+        // TODO(L7-4): the savepoint gives this version its first state. What does it
+        // go back to when something happens an hour later?
         // TODO(L7-2a): the savepoint holds state for the operators of version 1.
         // How does Flink know which of these operators it belongs to?
         DataStream<GameEvent> events =

@@ -1,6 +1,7 @@
 package truth
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -105,5 +106,73 @@ func TestTierPurchases(t *testing.T) {
 	got := TierPurchases(Input{Upgrades: []Upgrade{{ValidFrom: at(10)}}, Rows: []ledger.Row{buy("1", up, 1, 9), buy("2", up, 1, 10)}})
 	if got.Want["1"].Cols["tier"] != Tier(up) || got.Want["2"].Cols["tier"] != Platinum {
 		t.Errorf("got %+v", got.Want)
+	}
+}
+
+func TestPlayerLedgerAddsUpFingerprints(t *testing.T) {
+	// The same number as studio.StudioTest expects of the Java function.
+	if got := Fingerprint("a1-0000000001"); got != -2358108022140746495 {
+		t.Errorf("fingerprint %d", got)
+	}
+	got := PlayerLedger(Input{Rows: []ledger.Row{
+		ev("1", "p1", "login", 1), ev("2", "p1", "logout", 2), with(ev("2", "p1", "logout", 2), func(r *ledger.Row) { r.Kind = ledger.Dup }),
+	}})
+	if c := got.Want["p1"].Cols; c["events"] != "2" || c["fingerprint"] != num(Fingerprint("1")+Fingerprint("2")) {
+		t.Errorf("got %v", c)
+	}
+}
+
+func TestBadges(t *testing.T) {
+	end := func(id, m, result string, s float64) ledger.Row { return matchRow(id, "p1", "match_end", m, result, s) }
+	in := Input{Grace: 5 * time.Second, Rows: []ledger.Row{
+		end("1", "m1", "win", 1), end("3", "m3", "win", 3), // m2 comes late
+		with(end("2", "m2", "lose", 2), func(r *ledger.Row) { r.SentAt, r.Kind = at(4), ledger.Late }),
+		end("5", "m5", "win", 5), end("4", "m4", "win", 5), // the same moment: by event ID
+		with(end("5", "m5", "win", 5), func(r *ledger.Row) { r.Kind = ledger.Dup }),
+		end("6", "m6", "win", 6), end("7", "m7", "win", 7), end("8", "m8", "win", 18),
+		ev("9", "p2", "login", 20),
+	}}
+	got := Badges(in)
+	if len(got.Want) != 1 || got.Want["m5"].Cols["player_id"] != "p1" || !got.Want["m5"].ReadyAt.Equal(at(5)) {
+		t.Errorf("got %+v", got.Want)
+	}
+	if !got.Ignore["m8"] { // the third win after the badge, and too new to be sure
+		t.Errorf("ignored %v", got.Ignore)
+	}
+}
+
+func TestEnrichedKnowsDeletedPlayers(t *testing.T) {
+	gone := ""
+	for i := 0; gone == ""; i++ {
+		if id := fmt.Sprintf("p%07d", i); Deleted(id) {
+			gone = id
+		}
+	}
+	rows := []ledger.Row{matchRow("1", gone, "match_end", "m1", "win", 1)}
+	if got := Enriched(Input{Rows: rows, Deleted: true}).Want["1"].Cols["tier"]; got != Unknown {
+		t.Errorf("tier %q", got)
+	}
+	if got := Enriched(Input{Rows: rows}).Want["1"].Cols["tier"]; got != Tier(gone) {
+		t.Errorf("tier %q without deleted accounts", got)
+	}
+}
+
+func TestTierPurchasesOfNewPlayersWaitForTheirProfile(t *testing.T) {
+	id := ""
+	for i := 0; id == ""; i++ {
+		if p := fmt.Sprintf("p%07d", i); NewPlayer(p) {
+			id = p
+		}
+	}
+	got := TierPurchases(Input{Registered: at(30), Rows: []ledger.Row{buy("1", id, 1, 9), buy("2", id, 1, 40)}})
+	if !got.Want["1"].ReadyAt.Equal(at(30)) || !got.Want["2"].ReadyAt.Equal(at(40)) {
+		t.Errorf("got %+v", got.Want)
+	}
+}
+
+func TestDeadLetters(t *testing.T) {
+	bad := with(ev("1", "p1", "login", 1), func(r *ledger.Row) { r.Kind, r.ValueHash = ledger.Poison, 7 })
+	if got := DeadLetters([]ledger.Row{ev("2", "p1", "login", 1), bad}); len(got) != 1 || got[7] != 1 {
+		t.Errorf("got %v", got)
 	}
 }

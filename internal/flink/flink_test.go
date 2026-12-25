@@ -58,3 +58,26 @@ func TestUploadAndRun(t *testing.T) {
 		t.Errorf("got %v", err)
 	}
 }
+
+func TestUserMetric(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /jobs/j/vertices/{v}/subtasks/metrics", func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.PathValue("v") == "a":
+			w.Write([]byte(`[{"id":"numRecordsIn"}]`))
+		case r.URL.Query().Get("get") == "read_or_set_aside.dead_letters":
+			w.Write([]byte(`[{"id":"read_or_set_aside.dead_letters","sum":12.0}]`))
+		default:
+			w.Write([]byte(`[{"id":"read_or_set_aside.dead_letters"},{"id":"read_or_set_aside.numRecordsIn"}]`))
+		}
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	d := Detail{Vertices: []Vertex{{ID: "a"}, {ID: "b"}}}
+	if sum, ok, err := New(srv.URL).UserMetric(context.Background(), d, "j", "dead_letters"); sum != 12 || !ok || err != nil {
+		t.Errorf("got %v, %v, %v", sum, ok, err)
+	}
+	if _, ok, err := New(srv.URL).UserMetric(context.Background(), d, "j", "letters"); ok || err != nil {
+		t.Errorf("another name: got %v, %v", ok, err)
+	}
+}

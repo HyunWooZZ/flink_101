@@ -181,6 +181,8 @@ func TestActs(t *testing.T) {
 		"tutorial":            {Quest{Type: "tutorial", Predict: notes, Answer: notes}, false, []act{actRead, actPredict, actCommands, actWrite, actCheck}},
 		"mission in steps":    {Quest{Type: "mission", Run: run, Steps: []Step{{ID: "a"}}}, true, []act{actRead, actSteps, actCheck}},
 		"boss with notes":     {Quest{Type: "boss", Run: run, Answer: notes}, true, []act{actRead, actChange, actWrite, actCheck}},
+		"compared runs":       {Quest{Type: "exploration", Compare: &Compare{Quest: "L9-1", Runs: 2}, Answer: notes}, false, []act{actRead, actPlay, actWrite, actCheck}},
+		"a blank page":        {Quest{Type: "mission", Run: &Run{Blank: true}}, true, []act{actRead, actNew, actCheck}},
 		"notes about the run": {Quest{Type: "exploration", Run: run, Answer: notes}, true, []act{actRead, actChange, actCheck, actWrite, actAgain}},
 	} {
 		if got := c.q.acts(c.code); !slices.Equal(got, c.want) {
@@ -206,6 +208,10 @@ func TestAdvice(t *testing.T) {
 			[]string{"❌ in every step: completed is 0", "❌ in every step: missing_results is 60000", "❌ a.", "❔ b."}, []string{"✅"}},
 		{"a crash without steps", boss, map[string]float64{"completed": 0, "result_delay_seconds": 0},
 			[]string{"completed: the run did not finish cleanly"}, []string{"result_delay_seconds"}},
+		{"unit tests do not cast doubt on a step", mission, map[string]float64{"completed": 1, "failed_tests": 1, "missing_results": 0, "duplicate_results": 0, "result_delay_seconds": 9},
+			[]string{"❌ unit tests: failed_tests is 1 tests", "✅ a.", "✅ b."}, []string{"❔"}},
+		{"a boss with failing unit tests", boss, map[string]float64{"completed": 1, "failed_tests": 2, "result_delay_seconds": 9},
+			[]string{"failed_tests: The unit tests say"}, []string{"result_delay_seconds"}},
 		{"a boss names the SLO, not the place", boss, map[string]float64{"completed": 1, "result_delay_seconds": 45},
 			[]string{"result_delay_seconds: the SLA allows 30 s"}, []string{"App.java"}},
 	}
@@ -255,4 +261,40 @@ func TestCurrent(t *testing.T) {
 	want("L9-1") // what was skipped
 	p.Record("L9-1").Passed = true
 	want("")
+}
+
+// TestCompareCountsWhatWasPlayed: notes about runs need the runs.
+func TestCompareCountsWhatWasPlayed(t *testing.T) {
+	root, l := stepLevel(t)
+	l.Quests = append(l.Quests, Quest{ID: "L9-3", Type: "exploration", Title: "Compare", Goal: "Compare.", Points: 20,
+		Compare: &Compare{Quest: "L9-1", Runs: 1}, Answer: []string{"L9-1 Prediction"}})
+	if err := os.WriteFile(l.NotesPath(), []byte("## L9-1 Prediction\n\nIt grows.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p, err := LoadProgress(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	r := &Runner{Root: root, Progress: p, Out: &out}
+	check := func(want bool) {
+		t.Helper()
+		if passed, _, _, err := r.Check(t.Context(), l, &l.Quests[2]); err != nil || passed != want {
+			t.Errorf("passed is %v, %v, want %v:\n%s", passed, err, want, out.String())
+		}
+	}
+	measured := map[string]float64{"completed": 1}
+	for _, result := range []string{"fail", "pass"} {
+		if err := p.Log(Event{Kind: "check", Quest: "L9-1", Result: result, SLI: measured}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check(false)
+	if !strings.Contains(out.String(), "play L9-1 once or more after you passed it. So far: 0") {
+		t.Errorf("got:\n%s", out.String())
+	}
+	if err := p.Log(Event{Kind: "check", Quest: "L9-1", Result: "fail", SLI: measured}); err != nil {
+		t.Fatal(err)
+	}
+	check(true)
 }

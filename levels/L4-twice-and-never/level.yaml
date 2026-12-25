@@ -84,6 +84,7 @@ quests:
       Forget in the other way: if L4-2 uses a time to live, use a timer, or the other way round. Run
       L4-2 again and compare the size of the state, the code, and what each can and cannot promise.
     read: ["3. State that forgets"]
+    compare: {quest: L4-2, runs: 1}
     answer: ["L4-3 Comparison"]
 
   - id: L4-4

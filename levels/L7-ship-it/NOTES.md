@@ -38,3 +38,7 @@
 ## L7-5 Quiz 3
 
 > What is allowNonRestoredState for, and when is it dangerous?
+
+## L7-6 Prediction
+
+> The job reads 40,000 events of 2,000 players. How many rows does it write as a streaming job, how many as a batch job, and when does each of them stop?

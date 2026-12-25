@@ -87,6 +87,7 @@ quests:
       Try four changes to version 2, one at a time, and write down which of them can start from version
       1's savepoint: a new operator, a new key, a removed field, and another parallelism.
     read: ["2. Who is who: operator IDs", "3. State that changes shape", "4. Changes that a savepoint does not survive"]
+    compare: {quest: L7-2, runs: 4}
     answer: ["L7-3 Comparison"]
 
   - id: L7-4
@@ -148,3 +149,57 @@ quests:
     points: 10
     goal: Answer the three questions in NOTES.md in your own words, then compare with "Why this way? / Other options" in the guide.
     answer: ["L7-5 Quiz 1", "L7-5 Quiz 2", "L7-5 Quiz 3"]
+
+  - id: L7-6
+    type: mission
+    title: Count last night again
+    points: 40
+    goal: |
+      Last night the game servers sent one event in ten twice, and version 1 counted both copies. The
+      topic still has everything. Work through it once, count every event once, write one row per
+      player, and stop.
+    read: ["5. A job that ends"]
+    predict: ["L7-6 Prediction"]
+    steps:
+      - id: a
+        title: Let the job stop at the end of what is there
+        slos: [finished]
+      - id: b
+        title: Count every event once, and write only the final row of each player
+        slos: [wrong_results, duplicate_results]
+    run:
+      kind: backfill
+      program: levels/L7-ship-it/backfill
+      topic: {name: game.events, partitions: 4}
+      output: {name: studio.player_recount, partitions: 2}
+      parallelism: 2
+      events: 40000
+      rate: 4000
+      seed: 76
+      players: 2000
+      duplicate_ratio: 0.1
+      timeout: 30s
+      drain_timeout: 90s
+      truth: player_totals
+      mode: append
+    slos:
+      - sli: finished
+        op: ">="
+        target: 1
+        unit: times
+        why: A job that corrects the past and never stops costs money every day after.
+      - sli: missing_results
+        op: "<="
+        target: 0
+        unit: players
+        why: Every player who played gets a row.
+      - sli: wrong_results
+        op: "<="
+        target: 0
+        unit: players
+        why: The first row of a player is the one the community team uses, so it has to be the final one.
+      - sli: duplicate_results
+        op: "<="
+        target: 0
+        unit: rows
+        why: One player, one row. A correction that has to be corrected helps nobody.

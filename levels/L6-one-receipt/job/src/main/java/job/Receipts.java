@@ -32,12 +32,13 @@ public class Receipts {
     static KafkaSink<Receipt> sink(ParameterTool args) {
         // TODO(L6-2): after a crash, the job writes again what it wrote since
         // the last checkpoint. Who tells the readers which copy counts?
-        // TODO(L6-4): and how long do they wait for it?
         return Studio.<Receipt>sinkBuilder(args, r -> r.playerId).build();
     }
 
     /** From the events to the receipts. */
     public static DataStream<Receipt> build(DataStream<GameEvent> events) {
+        // TODO(L6-4): the sink writes every receipt once. What if the purchase
+        // itself comes twice?
         return events.filter(e -> GameEvent.PURCHASE.equals(e.eventType))
                 .map(Receipts::receipt)
                 .name("write receipt");

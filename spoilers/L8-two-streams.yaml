@@ -18,6 +18,15 @@ L8-2:
     minute past it. It emits a pair as soon as both sides are there, so nothing waits for a window
     to close, and a late event still finds its partner.
 
+L8-3:
+  review: |
+    In CI, the job had 1.5 MB of state with an interval of a minute, and it stops growing after that
+    minute. With an hour, the whole run fits into the interval, so nothing is forgotten, and the
+    state grows until the evening ends: at this rate, 60 times as much after an hour. A join without a
+    limit keeps every start and every end of a month, some hundreds of millions of events. The
+    interval is a statement about your data: no match takes longer than this. If that is true, a
+    larger one buys nothing.
+
 L8-4:
   hints:
     - "Two mistakes hide in one field: it is gone after a crash, and it changes too early. Which of the SLOs catches which?"
@@ -43,3 +52,18 @@ L8-5:
     3. This one lets it pass without a flag. You could also buffer purchases in state until the
        first rule comes, or load the rules when the function opens. The lab starts the traffic
        only after the first rule is there; production will not be so kind.
+
+L8-6:
+  hints:
+    - "Write down the orders in which three things can come for one player: a purchase, the first profile, and a change of tier. What does the starter do in each case?"
+    - "Two kinds of memory, both keyed by player: purchases that wait, and tiers with the time from which each one holds. Section 5 of the guide says which kind of state fits which. https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/dev/datastream/fault-tolerance/state/#using-keyed-state"
+    - "The purchases that wait must be state and not a field: a TaskManager crashes while they do. And once the profile is there, somebody has to write them."
+    - "Pseudocode: MapState<Long, String> tiers (valid from -> tier), ListState<GameEvent> waiting. Purchase: find the newest tier whose validFrom is not after the purchase's time; write the row, or add the purchase to waiting. Profile: put it into tiers, then go through waiting again, write those that have a tier now, and update the list with the rest."
+  review: |
+    Both methods share one player's state, and each of them finishes what the other one began. That
+    is all a join is. Because a tier is looked up by the purchase's own time, a tier that is announced
+    early does no harm, and a replay after the crash comes to the same rows. L10-4 lets SQL
+    write this job: FOR SYSTEM_TIME AS OF keeps the same versions and the same waiting list.
+    Two things grow in it, and the reference solution limits both: tiers that were replaced
+    long ago are dropped, and a purchase whose profile does not come within ten minutes is written
+    with the tier "unknown", by a timer on processing time. No SLO asks for that. Production would.

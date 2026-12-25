@@ -2,32 +2,55 @@
 # `quest hint` opens one hint at a time; `quest show` prints the review once a
 # quest is passed.
 
+L16-5:
+  hints:
+    - "Begin with the skeleton: build.gradle.kts from any other level with your main class in it, a source, a sink, env.execute. Let quest run that, and read what it misses. Then one part after the other."
+    - "A deserializer that returns null drops the record, and one that throws stops the job. Return something that can be both: an event, or the bytes that are none. A ProcessFunction behind it sends the second kind to a side output, and counts. https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/dev/datastream/side_output/"
+    - "If a few badges are wrong and others are missing, look at the order. Two matches of a player can arrive the wrong way round. Keep them in state, set an event-time timer for each, and count when the timer fires: then the watermark has passed, and nothing older is on its way."
+    - "If it is right without the crash and wrong with it, look at where the watermarks are made. After a crash the job reads a backlog, and one partition is ahead of the other. Give the WatermarkStrategy to fromSource, where it runs per partition; a broken record can use the time Kafka gave it."
+    - "Pseudocode for the count: MapState<String, GameEvent> waiting by event ID (a copy replaces itself), ValueState<Integer> wins. On a match_end: ignore it if its time is not after the current watermark; else put it and register a timer for its time. In onTimer: take all waiting matches up to that time, sort them by time and event ID, count wins, reset at a defeat, write a badge at three and reset; remove what you took."
+  review: |
+    Compare yours with java/studio/src/main/java/studio/Studio.java, which you had until now. It drops
+    what it cannot read and counts it, which was right for the levels and would have been wrong
+    here. Then think about what each part promises: the sinks write at least once, which is enough,
+    because a badge has a key and a dead letter that is there twice hurts nobody. The counter
+    starts at zero after every restart, because metrics are not state; an alert should look
+    at its rate. And the tests: the one with two matches in the wrong order is the one that will save
+    the next person who changes this job.
+
 L16-1:
   hints:
     - "The first crash comes after nine seconds. Is there a checkpoint by then?"
     - "Between the crashes, the job must catch up. Compare how long each outage takes with the time until the next one."
-    - "If L6-4 passes with an interval of a few seconds, this one does too. If receipts are missing, look at the transaction timeout and the prefix; if they are doubled, at the guarantee."
+    - "If receipts are doubled, look at the guarantee and at how long the job remembers a purchase. If a few are missing, look at the transaction's timeout. If many are missing, and all of them from the last half minute, look at their partitions (.quest/runs/L16-1/ledger.csv)."
+    - "The topic grows after the last crash, so no restart will ask Kafka for its partitions again. L15-4 had the same problem."
   review: |
-    Four crashes, and the readers of committed data saw each receipt once. That is the whole idea of
-    this course in one sentence: crashes cost time, and nothing else.
+    Four crashes, copies from the game servers, and a topic that grew, and the readers of committed
+    data saw each receipt once. That is the whole idea of this course in one sentence: crashes cost
+    time, and nothing else.
 
 L16-2:
   hints:
     - "The service's bad moment and the crash overlap. After the restart, the job asks again for everything since the last checkpoint, on top of the new matches."
     - "Compare capacity with rate × latency × attempts in the worst phase: 160 × 1 × 1.7."
     - "Enough attempts, a pause between them that grows but stays short, a timeout for all of them that is longer than the bad moment, and a capacity in the hundreds."
+    - "A 503 gets better with time, a 404 never does. If your job treats both as a failed attempt, each deleted player holds a place in the queue until the timeout, and then takes the job down. Give up on the 404 at once, with the row that the goal asks for."
   review: |
     Retries, capacity, and backpressure each do one part: retries survive single failures, capacity
     bounds what you do to the service, and backpressure leaves the rest in Kafka until it is over.
+    The fourth part is knowing when not to try again. An answer that will not change is an
+    answer, even if its status code says error.
 
 L16-3:
   hints:
     - "If the counts are too low, something waited outside of Flink's state when the machine died."
     - "If they are late, count the writes per second after your aggregation, and multiply by 3 ms."
-    - "A window of a second per player, by processing time, passes. A longer one writes less and is later."
+    - "If the fingerprints are off and the counts too high, some events came twice. Remove the copies before you add up. By which key can you do that without giving one task all the work again?"
+    - "A window of a second per player, by processing time, passes. A longer one writes less and is later. Keyed by event ID, even a famous player's events spread over all tasks, so that step can stand where rebalance stood."
   review: |
-    Doubling the traffic of three players did not change the number of writes at all. A design that
-    does less work is worth more than machines that do more of it.
+    Three times the traffic, most of it from three players, did not change the number of writes at all.
+    A design that does less work is worth more than machines that do more of it. And the job now shuffles
+    twice, by event and by player: each question goes to the key that can answer it.
 
 L16-4:
   review: |

@@ -86,6 +86,23 @@ func (c *Cluster) ResetTopic(ctx context.Context, t TopicSpec) error {
 	}
 }
 
+// GrowTopic adds partitions to a topic until it has n.
+func (c *Cluster) GrowTopic(ctx context.Context, topic string, n int) error {
+	adm, done, err := c.admin()
+	if err != nil {
+		return err
+	}
+	defer done()
+	resp, err := adm.UpdatePartitions(ctx, n, topic)
+	if err != nil {
+		return err
+	}
+	if err := resp.Error(); err != nil {
+		return err
+	}
+	return c.waitLeaders(ctx, adm, topic, time.Now().Add(30*time.Second))
+}
+
 func (c *Cluster) waitLeaders(ctx context.Context, adm *kadm.Client, topic string, deadline time.Time) error {
 	for {
 		md, err := adm.Metadata(ctx, topic)

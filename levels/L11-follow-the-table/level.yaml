@@ -9,7 +9,8 @@ needs: [lakehouse]
 sla: |
   Our promise to the analysts, who query the Iceberg table studio.players:
   - It holds exactly the rows of the game's players table: every insert, update, and delete.
-  - It is at most 60 seconds behind.
+  - studio.level_stats holds the number of players and their coins per level, and agrees with it.
+  - Both are at most 60 seconds behind.
   - The game's database notices nothing but one more reader.
 
 quests:
@@ -77,16 +78,18 @@ quests:
     title: Crash in the snapshot
     points: 50
     goal: |
-      The players table is big now, and a TaskManager crashes while the job still copies it. Changes go
-      on all the time, and later a second crash follows. The copy must equal the source, and the job
-      must go on where it was.
-    read: ["1. Change data capture", "3. Commits come with checkpoints"]
+      Game design wants a second table, studio.level_stats: how many players each level has, and how
+      many coins they own, always. The players table is big now, a TaskManager crashes while the job
+      still copies it, and another one later. Both tables must be right, and the database must not
+      notice a second reader.
+    read: ["1. Change data capture", "3. Commits come with checkpoints", "5. One reader, two tables"]
     predict: ["L11-4 Prediction"]
     answer: ["L11-4 Retrospective"]
     run:
       kind: cdc
       script: levels/L11-follow-the-table/sql/players.sql
       table: studio.players
+      summary: studio.level_stats
       players: 60000
       changes: 9000
       rate: 150
@@ -104,7 +107,7 @@ quests:
         op: "<="
         target: 0
         unit: rows
-        why: Lost changes in a copy are never noticed until somebody compares.
+        why: Two tables that disagree are worse than one that is late. Rows of both count here.
       - sli: restored_from_checkpoint
         op: ">="
         target: 1

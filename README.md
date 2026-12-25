@@ -7,7 +7,8 @@ You join **Partition Studio** as the engineer who owns its streaming jobs. Game 
 - **Book + today's practice.** Levels follow *Stream Processing with Apache Flink* (Hueske and Kalavri) chapter by chapter, then add what changed since 2019: the new source and sink APIs, unaligned checkpoints, the Kubernetes operator, Flink SQL, Flink CDC, Iceberg.
 - **You write the code, without AI.** Starter jobs in Java (and SQL, configuration, and Kubernetes resources later) with `TODO`s, and hints that point to concepts and official docs.
 - **Real failures, real cluster.** Flink runs on Kubernetes (k3s), and boss fights kill its machines while your job runs.
-- **Fast feedback first.** Every job has unit tests that run on your own machine in seconds, without the lab.
+- **Fast feedback first.** The jobs of L1 to L9 have unit tests that run on your own machine in seconds, without the lab. `quest check` runs them too.
+- **From one line to a whole job.** Early missions change a line or two. L4, L8, and L9 ask for functions with their own state, and before the raid you write a job from an empty directory, tests included.
 
 This is the sister course of [Kafka Quest](https://github.com/HyunWooZZ/kafka_101). You need to know what a topic, a partition, a key, and an offset are; its Act 1 teaches that.
 

@@ -40,6 +40,16 @@ class JsonTest {
         assertNull(Json.rule(bytes("{\"rule_id\":\"rule-1\",\"min_amount\":1,\"valid_from\":\"soon\"}")));
     }
 
+    @Test
+    void readsProfilesAndSkipsWhatIsNone() {
+        Profile p = Json.profile(bytes("{\"player_id\":\"p1\",\"tier\":\"gold\",\"valid_from\":\"1970-01-01T00:00:05Z\"}"));
+        assertEquals("p1", p.playerId);
+        assertEquals("gold", p.tier);
+        assertEquals(5000, p.validFrom);
+        assertNull(Json.profile(bytes("{\"player_id\":\"p1\",\"tier\":\"gold\"}")));
+        assertNull(Json.profile(bytes("{\"player_id\":\"p1\",\"ti")));
+    }
+
     public static class Row {
         public String playerId = "p1";
         public long events = 3;

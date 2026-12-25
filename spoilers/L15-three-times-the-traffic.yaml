@@ -17,15 +17,30 @@ L15-2:
     whole pieces, so there can never be more tasks than pieces, and the number is fixed when the first
     savepoint is taken. It costs little to choose it generously, and a lot to have chosen it too small.
 
+L15-3:
+  review: |
+    All four end in the same restart from a checkpoint or savepoint; they differ in who notices, and
+    when. By hand: you, when somebody calls, in minutes. Reactive (the adaptive scheduler with a high
+    parallelism): when machines come or go, in seconds; it takes what it gets, and does not know whether the
+    job needs it. The autoscaler: when a step has been busy for a while, usually minutes later, and
+    each change is a restart, right when the traffic rises. REST: when your script says so, for each
+    step on its own. For a launch whose hour you know, scale up before it and leave it there.
+    An autoscaler is for days that differ, and not for the one evening you have in the calendar.
+
 L15-4:
   hints:
     - "The adaptive scheduler takes your parallelism as a wish, not as a condition: with fewer slots it runs smaller, and grows when slots come."
     - "So the number in the job should be what you want on the best day, not what fits right now."
     - "Set the parallelism to 8. With one TaskManager the job starts with 2 tasks per step, and uses the new machines within seconds after they register."
+    - "If the scores are on time and too low: which events are missing? Compare the partitions in the ledger (.quest/runs/L15-4/ledger.csv) with the ones the source reads. https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/connectors/datastream/kafka/#dynamic-partition-discovery"
+    - "Build the source with Studio.eventsBuilder(args) and set partition.discovery.interval.ms to a few seconds. The default is five minutes."
   review: |
     Growing means: stop at a checkpoint, cut the key groups anew, start with more tasks. That is a
     restart, only a wanted one, and it takes as long as restoring takes. Rescaling a job with much
     state every few minutes is therefore worse than running it a little too big.
+    The new partitions were a quieter problem: every task was healthy, every checkpoint complete, and
+    a third of the events unread, for up to five minutes. Had a machine crashed in that time, the restart
+    would have found them, and nobody would ever have known.
 
 L15-5:
   review: |

@@ -248,6 +248,9 @@ func columns(raw []byte) (map[string]string, error) {
 			out[k] = x
 		case json.Number:
 			out[k] = x.String()
+			if _, err := x.Int64(); err == nil {
+				break // a float64 would round big ones
+			}
 			if f, err := x.Float64(); err == nil && f == float64(int64(f)) {
 				out[k] = strconv.FormatInt(int64(f), 10)
 			}

@@ -3,6 +3,7 @@ package studio.testkit;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import org.apache.flink.api.common.RuntimeExecutionMode;
 import org.apache.flink.api.common.eventtime.WatermarkStrategy;
 import org.apache.flink.streaming.api.datastream.DataStream;
 import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
@@ -24,7 +25,17 @@ public final class MiniJob {
      * At the end of the events the watermark jumps to the end of time, so every window closes.
      */
     public static <T> List<T> run(List<GameEvent> events, Build<T> build) throws Exception {
+        return run(events, build, RuntimeExecutionMode.STREAMING);
+    }
+
+    /** {@link #run} as a batch job: Flink knows that the events end, and emits only final results. */
+    public static <T> List<T> runBatch(List<GameEvent> events, Build<T> build) throws Exception {
+        return run(events, build, RuntimeExecutionMode.BATCH);
+    }
+
+    private static <T> List<T> run(List<GameEvent> events, Build<T> build, RuntimeExecutionMode mode) throws Exception {
         try (StreamExecutionEnvironment env = StreamExecutionEnvironment.createLocalEnvironment(2)) {
+            env.setRuntimeMode(mode);
             DataStream<GameEvent> source =
                     env.fromData(GameEvent.class, events.toArray(new GameEvent[0]))
                             .assignTimestampsAndWatermarks(

@@ -93,8 +93,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Fetch reference solutions
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
         run: |
-          git fetch --depth=1 origin solutions
+          # A branch that changes levels and solutions together has its own.
+          from=solutions
+          if git ls-remote --exit-code origin "refs/heads/solutions-$BRANCH" >/dev/null; then from="solutions-$BRANCH"; fi
+          echo "Reference solutions: $from"
+          git fetch --depth=1 origin "refs/heads/$from"
           git checkout FETCH_HEAD -- solutions
           git reset -q solutions
       - uses: actions/setup-go@v7

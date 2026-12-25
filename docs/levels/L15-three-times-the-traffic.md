@@ -49,6 +49,16 @@ It waits a little before it acts, so that ten machines that join one by one do n
 | reactive | machines that come or go | the slots there are |
 | the operator's autoscaler | metrics: busy time and backlog | computed for each step |
 
+### 5. When the topic grows
+
+A partition is read by one source task, so a topic with too few partitions limits the source, and somebody will add some. The source asks Kafka for the topic's partitions when the job starts, and again after `partition.discovery.interval.ms`, which is **five minutes** unless you say otherwise. Until then nobody reads the new ones. No task fails, no lag is reported for partitions that the job does not know, and the results are too low.
+
+A new partition is read from its beginning, whatever the job's starting offsets say, so nothing is lost: it is late. A restart asks right away, which hides the problem on most days.
+
+`Studio.eventsBuilder(args)` is `Studio.events(args)` before its `build()`; `setProperty` sets the interval. Asking costs one request to the brokers.
+
+Keys move, too: Kafka's partitioner takes the hash of the key modulo the number of partitions. A player's newer events can be in another partition than the older ones, and overtake them. Counting does not care. A job that depends on a player's order (L16) needs event time.
+
 ## Quests
 
 `quest show` is the brief for each quest: the traffic, the steps, where the code is, and the SLOs. Below is only what a terminal shows badly: commands, longer reading, and tables.
