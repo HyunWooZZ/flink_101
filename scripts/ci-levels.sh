@@ -46,7 +46,7 @@ classify() {
           L5-* | L6-* | L9-* | L13-*) picked+=(L16-the-raid) ;;
         esac ;;
       docs/* | spoilers/* | .vscode/* | *.md | mkdocs.yml | LICENSE | .gitignore | .gitattributes | .devcontainer/* | .github/*) ;;
-      scripts/ci-* | scripts/check-title.sh | scripts/render-operator.sh | cmd/loggen/*) ;;
+      scripts/ci-* | scripts/lab-smoke.sh | scripts/check-title.sh | scripts/render-operator.sh | cmd/loggen/*) ;;
       k8s/operator.yaml | k8s/app-rest.yaml | internal/quest/operator.go)
         for l in $(having '^needs:.*operator'); do picked+=("$l"); done ;;
       k8s/flink-lake/* | k8s/postgres.yaml | k8s/lakekeeper.yaml | internal/lake/* | internal/quest/cdc.go)
