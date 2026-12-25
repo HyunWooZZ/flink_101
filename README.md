@@ -11,7 +11,7 @@ You join **Partition Studio** as the engineer who owns its streaming jobs. Game 
 
 This is the sister course of [Kafka Quest](https://github.com/HyunWooZZ/kafka_101). You need to know what a topic, a partition, a key, and an offset are; its Act 1 teaches that.
 
-> **Status:** under construction. [STATUS.md](STATUS.md) says which levels CI has proven fair and which are drafts.
+> **Status:** all 16 levels are playable, and CI has proven that they are fair. Nobody has played them yet, so expect rough edges in guides and hints: [STATUS.md](STATUS.md).
 
 ## Start
 
