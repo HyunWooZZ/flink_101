@@ -1,7 +1,10 @@
 # variant     quest  want  misses
 # starter: two tasks for the work of five.
 starter       L15-2  fail  result_delay_seconds
+nodiscovery   L15-2  pass
 final         L15-2  pass
 # capped: could grow, and asks for two tasks only.
 capped        L15-4  fail  result_delay_seconds
+# nodiscovery: the solution of L15-2: grows, and never looks for new partitions.
+nodiscovery   L15-4  fail  wrong_results
 final         L15-4  pass

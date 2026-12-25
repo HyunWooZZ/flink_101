@@ -1,7 +1,13 @@
-# variant     quest  want  misses
+# variant       quest  want  misses
 # starter: one write per event.
-starter       L13-2  fail  result_delay_seconds
-final         L13-2  pass
+starter         L13-2  fail  result_delay_seconds
+nofingerprint   L13-2  pass
+final           L13-2  pass
 # buffer: few writes, and what it holds back is lost: at the end, and in a crash.
-buffer        L13-4  fail  wrong_results
-final         L13-4  pass
+buffer          L13-4  fail  wrong_results
+# nofingerprint: the solution of L13-2.
+nofingerprint   L13-4  fail  missing_columns
+# atsource: makes the fingerprints where the events are read, two hot players in
+# one partition.
+atsource        L13-4  fail  result_delay_seconds
+final           L13-4  pass

@@ -11,5 +11,13 @@ newest        L8-4   fail  unexpected_results
 # field: judges by time, and forgets the rules in a crash.
 field         L8-4   fail  missing_results
 final         L8-4   pass
+# starter: loses what new players buy before their profile comes, and gives
+# upgraded players their new tier too early.
+starter       L8-6   fail  missing_results
+# nowait: right about time, and still loses the new players' purchases.
+nowait        L8-6   fail  missing_results
+# newest: waits for the profile, and applies a new tier when it hears of it.
+newest        L8-6   fail  wrong_results
+final         L8-6   pass
 starter       unit   fail
 final         unit   pass

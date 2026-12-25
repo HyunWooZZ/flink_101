@@ -1,10 +1,17 @@
 package job;
 
+import java.time.Duration;
 import org.apache.flink.api.common.eventtime.WatermarkStrategy;
+import org.apache.flink.api.common.functions.OpenContext;
+import org.apache.flink.api.common.state.StateTtlConfig;
+import org.apache.flink.api.common.state.ValueState;
+import org.apache.flink.api.common.state.ValueStateDescriptor;
 import org.apache.flink.connector.base.DeliveryGuarantee;
 import org.apache.flink.connector.kafka.sink.KafkaSink;
 import org.apache.flink.streaming.api.datastream.DataStream;
 import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
+import org.apache.flink.streaming.api.functions.KeyedProcessFunction;
+import org.apache.flink.util.Collector;
 import org.apache.flink.util.ParameterTool;
 import studio.GameEvent;
 import studio.Studio;
@@ -41,8 +48,35 @@ public class Receipts {
     /** From the events to the receipts. */
     public static DataStream<Receipt> build(DataStream<GameEvent> events) {
         return events.filter(e -> GameEvent.PURCHASE.equals(e.eventType))
+                .keyBy(e -> e.eventId)
+                .process(new FirstOnly())
+                .uid("first-only")
+                .name("first only")
                 .map(Receipts::receipt)
                 .name("write receipt");
+    }
+
+    /** Passes each purchase on once. Every event ID is a key of its own. */
+    static class FirstOnly extends KeyedProcessFunction<String, GameEvent, GameEvent> {
+        /** Longer than any outage: this clock runs on while the job is down. */
+        private static final Duration REMEMBER = Duration.ofHours(1);
+
+        private transient ValueState<Boolean> seen;
+
+        @Override
+        public void open(OpenContext ctx) {
+            ValueStateDescriptor<Boolean> descriptor = new ValueStateDescriptor<>("seen", Boolean.class);
+            descriptor.enableTimeToLive(StateTtlConfig.newBuilder(REMEMBER).build());
+            seen = getRuntimeContext().getState(descriptor);
+        }
+
+        @Override
+        public void processElement(GameEvent e, Context ctx, Collector<GameEvent> out) throws Exception {
+            if (seen.value() == null) {
+                seen.update(true);
+                out.collect(e);
+            }
+        }
     }
 
     private static Receipt receipt(GameEvent e) {
