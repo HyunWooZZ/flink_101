@@ -42,8 +42,11 @@ public class MatchTiers {
         StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
         env.enableCheckpointing(5_000);
         DataStream<GameEvent> events =
-                env.fromSource(Studio.events(args), WatermarkStrategy.noWatermarks(), "game events");
-        build(events, args.getRequired("service")).sinkTo(Studio.sink(args, m -> m.eventId)).name("match tiers");
+                env.fromSource(Studio.events(args), WatermarkStrategy.noWatermarks(), "game events").uid("game-events");
+        build(events, args.getRequired("service"))
+                .sinkTo(Studio.sink(args, m -> m.eventId))
+                .uid("match-tiers")
+                .name("match tiers");
         env.execute("match-tiers");
     }
 
@@ -52,7 +55,7 @@ public class MatchTiers {
         DataStream<GameEvent> ends = events.filter(e -> GameEvent.MATCH_END.equals(e.eventType));
         // TODO(L9-2): a task that waits for an answer does nothing else.
         // TODO(L9-4): and sometimes there is no answer.
-        return ends.map(new AskForTier(service)).name("ask for tier");
+        return ends.map(new AskForTier(service)).uid("ask-for-tier").name("ask for tier");
     }
 
     /** Asks the service, and waits. */
@@ -67,6 +70,13 @@ public class MatchTiers {
         @Override
         public void open(OpenContext ctx) {
             http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
+        }
+
+        @Override
+        public void close() {
+            if (http != null) {
+                http.shutdownNow(); // close() would wait for the answers that nobody needs any more
+            }
         }
 
         @Override

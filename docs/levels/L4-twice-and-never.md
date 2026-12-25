@@ -22,8 +22,8 @@ public void open(OpenContext ctx) {
 }
 
 public void processElement(GameEvent e, Context ctx, Collector<String> out) throws Exception {
-    int before = n.value() == null ? 0 : n.value();  // ... another value per key
-    n.update(before + 1);
+    Integer before = n.value();                      // ... another value per key
+    n.update(before == null ? 1 : before + 1);
 }
 ```
 
@@ -39,6 +39,7 @@ State stays until somebody removes it. In a job that runs for months, "until som
 |---|---|---|
 | Set up | in the state's descriptor | in your code |
 | Clock | the wall (processing time) | event time or the wall |
+| While the job is down | the clock goes on | event time stands still |
 | Exact moment | no: gone from reads after the time, from storage later | yes |
 | Cost | a timestamp per value | a timer per key |
 
@@ -91,6 +92,8 @@ make test L=L4
 **What happens to timers in a crash?** They come back with the checkpoint. One that was due in the meantime fires as soon as time moves on. So timers can be late, never early.
 
 **What about a duplicate after the horizon?** It passes. Exact deduplication over unlimited time needs unlimited state. Ask how late a copy can really come, and make the horizon a comfortable multiple of it.
+
+**What if the job is down for longer than the horizon?** With a TTL of 20 seconds, an outage of 25 uses it up: the job comes back, finds that it remembers nothing, and passes the copies that were still on their way. Event time stands still while the job does, so a timer on it does not forget too early. If you use a TTL, make it longer than your longest outage, and pay for the state.
 
 **Could the sink remove duplicates?** If it is keyed, yes: writing the same event ID twice into a table with a primary key changes nothing. That is the best option when you have it. A Kafka topic that people count is not such a sink.
 

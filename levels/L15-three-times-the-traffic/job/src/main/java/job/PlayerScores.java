@@ -57,7 +57,8 @@ public class PlayerScores {
         @Override
         public void processElement(GameEvent e, Context ctx, Collector<Score> out) throws Exception {
             Studio.slowWrite(COST_MICROS);
-            long n = events.value() == null ? 1 : events.value() + 1;
+            Long before = events.value();
+            long n = before == null ? 1 : before + 1;
             events.update(n);
             Score s = new Score();
             s.playerId = e.playerId;

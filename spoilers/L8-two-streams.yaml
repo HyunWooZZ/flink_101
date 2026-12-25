@@ -27,6 +27,10 @@ L8-4:
     The rule came five seconds early on purpose: that gives every task time to receive it before it
     holds. Judging by event time then makes the result independent of when each task got the
     record, so a replay after the crash comes to the same judgment. Arrival order would not.
+    Replaced rules pile up until somebody removes them. The solution drops those that were replaced
+    more than eight days before the newest one: Kafka keeps a purchase for seven unless told
+    otherwise, so no replay can need them. It looks at the rules alone, because tasks that decide by
+    their own watermark would end up with different copies.
 
 L8-5:
   review: |

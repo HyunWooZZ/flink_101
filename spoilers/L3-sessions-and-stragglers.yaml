@@ -11,11 +11,11 @@ L3-2:
   hints:
     - "A player who plays for a minute has one session, but the job has four windows for them. Which window assigner ends a window by a pause?"
     - "https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/dev/datastream/operators/windows/#session-windows"
-    - "Replace the assigner with EventTimeSessionWindows.withGap(PAUSE). The rest of the job can stay: Summarize takes start and end from the events themselves."
+    - "Replace the assigner with EventTimeSessionWindows.withGap(PAUSE). The rest of the job can stay: Summarize takes start and end from the events themselves, and can merge."
   review: |
     Flink gives every event a window from its time to its time plus the gap, and merges windows
-    that overlap. That is why a late event can join two sessions into one, and why the window
-    function must not remember anything between calls: its window may be merged away.
+    that overlap. That is why a late event can join two sessions into one, and why Summarize needs
+    a merge: tumbling windows never call it, sessions do when an event closes the gap between two.
 
 L3-4:
   hints:

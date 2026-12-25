@@ -29,7 +29,9 @@ Flink builds sessions by merging: each event opens a window from its time to its
 | `process` | every event of the window | the events, the window, the key |
 | `aggregate` with a `ProcessWindowFunction` | one value per window | the value, the window, the key |
 
-Events reach `process` in no particular order. The time of the first event is the smallest one, not the first one you see.
+Events reach a window in no particular order. The time of the first event is the smallest one, not the first one you see.
+
+Prefer `aggregate` when a few numbers are enough: `process` alone keeps every event in state until the window closes. When Flink merges two session windows, it calls the aggregate's `merge` to make one value of the two.
 
 ### 3. Lateness beyond the watermark
 

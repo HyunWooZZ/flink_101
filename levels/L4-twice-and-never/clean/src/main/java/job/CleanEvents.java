@@ -1,5 +1,6 @@
 package job;
 
+import java.time.Duration;
 import org.apache.flink.api.common.eventtime.WatermarkStrategy;
 import org.apache.flink.streaming.api.datastream.DataStream;
 import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
@@ -16,8 +17,11 @@ public class CleanEvents {
         ParameterTool args = ParameterTool.fromArgs(argv);
         StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
         env.enableCheckpointing(3_000);
-        DataStream<GameEvent> events =
-                env.fromSource(Studio.events(args), WatermarkStrategy.noWatermarks(), "game events");
+        WatermarkStrategy<GameEvent> clock =
+                WatermarkStrategy.<GameEvent>forBoundedOutOfOrderness(Duration.ofSeconds(3))
+                        .withTimestampAssigner((e, t) -> e.eventTime)
+                        .withIdleness(Duration.ofSeconds(5));
+        DataStream<GameEvent> events = env.fromSource(Studio.events(args), clock, "game events");
         build(events).sinkTo(Studio.sink(args, e -> e.playerId)).name("clean events");
         env.execute("clean-events");
     }

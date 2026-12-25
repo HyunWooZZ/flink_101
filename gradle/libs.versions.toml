@@ -14,6 +14,7 @@ flink-table-bridge = { module = "org.apache.flink:flink-table-api-java-bridge", 
 flink-table-planner = { module = "org.apache.flink:flink-table-planner-loader", version.ref = "flink" }
 flink-table-runtime = { module = "org.apache.flink:flink-table-runtime", version.ref = "flink" }
 flink-json = { module = "org.apache.flink:flink-json", version.ref = "flink" }
+flink-test-utils = { module = "org.apache.flink:flink-test-utils", version.ref = "flink" }
 flink-connector-base = { module = "org.apache.flink:flink-connector-base", version.ref = "flink" }
 flink-connector-kafka = { module = "org.apache.flink:flink-connector-kafka", version.ref = "flink-kafka" }
 jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version.ref = "jackson" }

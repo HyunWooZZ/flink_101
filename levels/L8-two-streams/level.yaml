@@ -76,7 +76,7 @@ quests:
     title: The state of a join
     points: 20
     goal: |
-      Run L8-2 with an interval of one minute and of one hour, with checkpoints on, and compare the
+      Run L8-2 with an interval of one minute and of one hour, and compare the size of the
       state. Then work out what a join without any time limit would keep.
     read: ["2. Joining within an interval"]
     answer: ["L8-3 Comparison"]

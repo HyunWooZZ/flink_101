@@ -11,12 +11,14 @@ L4-1:
 L4-2:
   hints:
     - "The stream is keyed by event ID, so a key's whole life is one event and maybe its copy. How little must it remember?"
-    - "One flag is enough. To make it go away again, look at state time to live. https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/dev/datastream/fault-tolerance/state/#state-time-to-live-ttl"
-    - "Pseudocode: ValueState<Boolean> seen, its descriptor with enableTimeToLive(StateTtlConfig.newBuilder(Duration.ofSeconds(20)).build()); if seen.value() is null, update(true) and collect. A copy comes within a second, so 20 seconds are generous."
+    - "One flag is enough. To make it go away again there are two ways: a timer that clears it, or state time to live. Section 3 of the guide compares them. https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/dev/datastream/fault-tolerance/state/#state-time-to-live-ttl"
+    - "Pseudocode: ValueState<Boolean> seen; if seen.value() is null, update(true), registerEventTimeTimer(e.eventTime + 10 s), and collect; onTimer clears it. A copy comes within a second, so 10 seconds are generous, and timers count as state too. Or without a timer: enableTimeToLive(StateTtlConfig.newBuilder(Duration.ofSeconds(20)).build()) on the descriptor."
   review: |
-    Keyed state makes "have I seen this?" a local lookup. The hard part is forgetting: TTL drops a
-    value some time after it was written, by the clock on the wall. It gives up exactness beyond
-    its horizon, and you choose the horizon by asking how late a copy can come.
+    Keyed state makes "have I seen this?" a local lookup. The hard part is forgetting. Both ways give
+    up exactness beyond a horizon, and you choose it by asking how late a copy can come. They differ
+    in a crash: a TTL goes by the clock on the wall, which runs on while the job is down, so an
+    outage longer than the TTL lets copies through. A timer on event time waits with the job. Its
+    price is an entry of its own per event, more than the flag it clears.
 
 L4-4:
   hints:
@@ -34,5 +36,5 @@ L4-5:
        registered anywhere.
     2. It is restored with the checkpoint and fires as soon as the watermark (or the clock, for
        processing time) passes it. A timer never fires early, and may fire late.
-    3. With a horizon of 20 seconds it passes the copy as new. Whether that is acceptable depends
+    3. With a horizon of seconds it passes the copy as new. Whether that is acceptable depends
        on how late copies can come; ask the people who send them.

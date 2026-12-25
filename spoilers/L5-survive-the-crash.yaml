@@ -12,7 +12,7 @@ L5-2:
   hints:
     - "The starter fails twice. First ask why the job does not come back at all: what does Flink do with a failed job that never took a checkpoint?"
     - "Then ask what a checkpoint contains. It can only hold what you gave to Flink; a HashMap in a field is yours alone. https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/dev/datastream/fault-tolerance/state/"
-    - "Pseudocode: env.enableCheckpointing(interval) in main. In the function: a ValueState<Spend> field, created in open(OpenContext) with getRuntimeContext().getState(new ValueStateDescriptor<>(\"total\", Spend.class)); in processElement read value() (null for a new player), change it, update(), collect."
+    - "Pseudocode: env.enableCheckpointing(interval) in main. In the function: a ValueState<Spend> field, created in open(OpenContext) with getRuntimeContext().getState(new ValueStateDescriptor<>(\"total\", Spend.class)); in processElement read value() (null for a new player), change it, update(), collect a copy."
   review: |
     Checkpointing alone made it worse in a sneaky way: the job came back and read on from the
     checkpoint's offsets, but the HashMap was empty, so every total started again from zero.
