@@ -1,3 +1,69 @@
 # Design
 
-Being written.
+> A learning game: you own the streaming jobs of a game studio, and keep their results right while machines die.
+> As of December 2026. The engine and the principles come from the sister course [Kafka Quest](https://github.com/HyunWooZZ/kafka_101).
+> 한국어: [설계](ko/design.md)
+
+## 1. Principles
+
+1. **A ledger grades.** `quest` plays the game servers and writes down every event Kafka accepted. From the ledger it computes what a correct job writes, and compares the learner's output with it, result by result.
+2. **Failures happen, they are not described.** TaskManager and JobManager crashes, quiet partitions, late events, a slow service, a release in the middle of the evening.
+3. **Starter code is wrong in a plausible way.** It compiles and runs, and contains a mistake that people really make.
+4. **Learners write the code, without AI.** `TODO`s ask questions, hints point to concepts and official docs, reference solutions are on the `solutions` branch.
+5. **CI proves that levels are fair.** Starter code and wrong variants must fail, reference solutions must pass, and a wrong variant must fail **on the SLI it is meant to miss**.
+
+## 2. Structure
+
+```
+quest ── crashes, upgrades from a savepoint ──┐
+                                              ▼
+game servers (quest) ─▶ Kafka ─▶ the learner's job (Flink on k3s) ─▶ Kafka / Iceberg
+      │ ledger                    │ checkpoints: RustFS              │
+      └────────▶ answer key (internal/truth) ─▶ comparison (internal/referee) ◀┘
+```
+
+| Package | Role |
+|---|---|
+| `internal/sim`, `gen`, `chaos`, `ledger` | the simulated players, the rate and the dials, the ledger; from Kafka Quest |
+| `internal/truth` | the answer key of each kind of quest, computed from the ledger |
+| `internal/referee` | reads the output with `read_committed` while the run goes on, notes when each result could first be seen, and compares it with the answer key |
+| `internal/flink` | the REST API: submit, savepoint, checkpoint statistics |
+| `internal/quest` | level definitions, runs, failures, SLOs, progress |
+| `java/studio`, `java/testkit`, `java/sqlrunner` | events with Kafka sources and sinks, tests without a cluster, the runner for SQL scripts |
+
+## 3. What differs from Kafka Quest
+
+| Decision | Why |
+|---|---|
+| The unit is a **job**, not a process | submitting, recovering, and upgrading are what there is to learn |
+| **One comparison** and an answer key per kind of quest, not grading code per level | every result in the course is a row with a key; a new quest usually needs one function of about 20 lines |
+| Delay is measured when a **reader** sees a result, not by the record's timestamp | a transactional sink shows nothing before its commit, and timestamps would hide that |
+| **One** Kafka broker | here Kafka is only input and output; the memory goes to TaskManagers |
+| **Unit tests without a cluster** | feedback in seconds, also on a laptop that cannot run the lab |
+| The engine is a **copy**, not a shared module | the two courses run things differently; the price is fixing a common bug twice |
+
+## 4. Technology (December 2026)
+
+| Area | Choice | Notes |
+|---|---|---|
+| Flink | **2.2.2** on Java 21 | 2.4.0 is out, but 2.2 is the newest line that the Kafka, Iceberg, and Flink CDC connectors all support |
+| Kafka connector | `flink-connector-kafka` 5.1.0-2.2 | inside each job's jar. `org.apache.flink.*` is loaded parent-first, so another copy in the cluster's `lib/` would win and clash |
+| Kafka | 4.4.0, one KRaft node | |
+| Checkpoint storage | RustFS 1.0 (S3) | |
+| CDC and lakehouse | Flink CDC 3.7.0-2.2, Iceberg 1.12, Lakekeeper 0.15 | an image of its own, only for L11 |
+| Operator | Flink Kubernetes Operator 1.16.1 | the Helm chart is rendered into `k8s/operator.yaml`, so learners need no Helm; without the webhook, which needs cert-manager |
+
+## 5. Lessons from making it fair
+
+| Problem | What happened | Fix |
+|---|---|---|
+| A crash of an idle machine | the job sat on one TaskManager, and killing the other did nothing: wrong jobs passed, right ones failed | kill the TaskManager that runs most of the job, and spread slots over machines |
+| Wrong variants that fail for another reason | they failed, but not because of their mistake | `expect.txt` names the SLI to miss, and CI checks it |
+| A JobManager that is born again | after a crash, its checkpoint statistics start from zero | `quest` samples them every second and adds up the lives |
+| Processing time in tests | when a test's input ends, windows by processing time do not fire | such a level (L13) has no unit test and is verified in the lab only |
+
+## 6. Where it runs
+
+- **Codespaces with 4 cores and 16 GB**, or a Linux machine of that size, with `make up`. k3d uses the host's network, which works on Linux only.
+- **On a small laptop**, write the code and run its unit tests with `make test L=L5`. Grade in a Codespace.
+- **CI** plays the levels in parallel jobs (`scripts/ci-shards.txt`).

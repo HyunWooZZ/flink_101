@@ -20,8 +20,9 @@ import (
 // (traffic, SLOs, where the TODOs are) is, so it cannot drift from what
 // `quest check` plays and grades.
 
-// guideSite is where the docs workflow publishes docs/ (mkdocs.yml, site_url).
-const guideSite = "https://hyunwoozz.github.io/flink_101/"
+// guides is where the guides can be read: GitHub renders them, headings and
+// all. (docs.yml can publish them as a site too.)
+const guides = "https://github.com/HyunWooZZ/flink_101/blob/main/"
 
 // Icons mark quest types in `quest status` and `quest show`.
 var Icons = map[string]string{"tutorial": "🟢", "mission": "🔵", "boss": "💀", "quiz": "🧠", "exploration": "🗺️"}
@@ -330,13 +331,13 @@ var plainSLOs = map[string]string{
 	"unexpected_results":       "The output holds nothing that does not belong there",
 	"missing_columns":          "The results have every column their readers need",
 	"result_delay_seconds":     "Every result is out within {n} s of being due",
-	"restored_from_checkpoint": "The job continued from its state at least {n} times",
+	"restored_from_checkpoint": "The job went on from its saved state, {n}× or more",
 	"completed_checkpoints":    "At least {n} checkpoints complete",
 	"failed_checkpoints":       "At most {n} checkpoints fail",
 	"state_mb":                 "The job's state stays under {n} MB",
 	"checkpoint_mb":            "A checkpoint uploads at most {n} MB",
 	"checkpoint_seconds":       "Every checkpoint is done within {n} s",
-	"restarts":                 "The job restarts at most {n} times",
+	"restarts":                 "The job restarts {n}× at most",
 	"mismatched_rows":          "Every row of the table is exactly right",
 	"freshness_seconds":        "The table is at most {n} s behind",
 }
@@ -542,9 +543,9 @@ var notSlug = regexp.MustCompile(`[^\w\s-]`)
 var slugSpace = regexp.MustCompile(`[-\s]+`)
 
 // guideURL is the published page of a guide, at a heading if one is given
-// (with the anchor MkDocs makes from it).
+// (with the anchor GitHub, and MkDocs, make from it).
 func guideURL(guide, heading string) string {
-	u := guideSite + strings.TrimSuffix(strings.TrimPrefix(guide, "docs/"), ".md") + "/"
+	u := guides + guide
 	if heading == "" {
 		return u
 	}

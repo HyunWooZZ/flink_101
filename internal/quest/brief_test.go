@@ -121,7 +121,7 @@ func TestBrief(t *testing.T) {
 	for _, want := range []string{
 		"No result is written twice (duplicate_results <= 0 events)\n",
 		"Every result is out within 15 s of being due (result_delay_seconds <= 15 s)\n",
-		"1. Read in the guide\n      2. What read_committed readers see\n         https://hyunwoozz.github.io/flink_101/levels/L9-x/#2-what-read_committed-readers-see\n",
+		"1. Read in the guide\n      2. What read_committed readers see\n         https://github.com/HyunWooZZ/flink_101/blob/main/docs/levels/L9-x.md#2-what-read_committed-readers-see\n",
 		"2. Predict: ⬜ L9-1 Prediction  levels/L9-x/NOTES.md:3\n",
 		"a. Keep up (result_delay_seconds)\n         levels/L9-x/App.java:2\n",
 		"b. Count once (duplicate_results)\n         levels/L9-x/App.java:3, 4\n",
