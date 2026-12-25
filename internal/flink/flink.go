@@ -14,6 +14,7 @@ import (
 	"net/textproto"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -141,6 +142,33 @@ func (c *Client) Overview(ctx context.Context) (Overview, error) {
 	var out Overview
 	err := c.call(ctx, http.MethodGet, "/overview", nil, &out)
 	return out, err
+}
+
+// TaskManager is one worker of the cluster.
+type TaskManager struct {
+	ID        string `json:"id"`
+	Path      string `json:"path"` // pekko.tcp://flink@10.42.0.12:6122/user/rpc/taskmanager_0
+	Slots     int    `json:"slotsNumber"`
+	FreeSlots int    `json:"freeSlots"`
+}
+
+// Host is the address the TaskManager registered with: its pod's IP.
+func (t TaskManager) Host() string {
+	_, rest, _ := strings.Cut(t.Path, "@")
+	host, _, _ := strings.Cut(rest, ":")
+	return host
+}
+
+// TaskManagers lists the workers, the busiest first.
+func (c *Client) TaskManagers(ctx context.Context) ([]TaskManager, error) {
+	var out struct {
+		TaskManagers []TaskManager `json:"taskmanagers"`
+	}
+	err := c.call(ctx, http.MethodGet, "/taskmanagers", nil, &out)
+	slices.SortStableFunc(out.TaskManagers, func(a, b TaskManager) int {
+		return (b.Slots - b.FreeSlots) - (a.Slots - a.FreeSlots)
+	})
+	return out.TaskManagers, err
 }
 
 // Vertex is one box of the job graph.

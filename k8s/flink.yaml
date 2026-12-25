@@ -47,6 +47,7 @@ data:
     taskmanager.memory.process.size: 1536m
     taskmanager.numberOfTaskSlots: 2
     parallelism.default: 2
+    taskmanager.load-balance.mode: SLOTS
     rest.address: flink-jobmanager
     rest.bind-address: 0.0.0.0
     blob.server.port: 6124

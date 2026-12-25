@@ -1,0 +1,132 @@
+id: L13
+act: 4
+title: The Hot Player
+book: "Ch. 10 Operating Flink and Streaming Applications (monitoring, tuning)"
+guide: docs/levels/L13-the-hot-player.md
+notes: NOTES.md
+
+sla: |
+  Our promise to the community team, who read studio.player_ledger:
+  - Every player's row is right, whoever is famous today.
+  - It is at most 15 seconds behind, and 45 on a night with a crash.
+
+quests:
+  - id: L13-1
+    type: tutorial
+    title: Find the slow box
+    points: 10
+    goal: |
+      Run the job, and find out from the web UI alone which box is the bottleneck, and which of its
+      tasks. Commands are in the guide.
+    read: ["1. Backpressure", "2. Skew"]
+    predict: ["L13-1 Prediction"]
+    answer: ["L13-1 Observation"]
+
+  - id: L13-2
+    type: mission
+    title: Three streamers
+    points: 30
+    goal: |
+      Every update of a player's row in the ledger store takes 3 milliseconds. Tonight three streamers
+      with their fans' bots send most of the events, and the job falls behind although three of four
+      tasks have nothing to do. Keep every row right and fresh. The store will not get faster.
+    read: ["2. Skew", "3. Do less before you do more"]
+    predict: ["L13-2 Prediction"]
+    run:
+      program: levels/L13-the-hot-player/job
+      topic: {name: game.events, partitions: 4}
+      output: {name: studio.player_ledger, partitions: 2}
+      parallelism: 4
+      events: 90000
+      rate: 1500
+      seed: 132
+      hot_key_ratio: 0.8
+      timeout: 90s
+      drain_timeout: 40s
+      truth: player_events
+      mode: upsert
+    slos:
+      - sli: missing_results
+        op: "<="
+        target: 0
+        unit: players
+        why: The famous ones are not the only ones who play.
+      - sli: wrong_results
+        op: "<="
+        target: 0
+        unit: players
+        why: Fewer writes must not mean fewer events.
+      - sli: result_delay_seconds
+        op: "<="
+        target: 15
+        unit: s
+        why: The SLA allows the ledger to be 15 seconds behind.
+
+  - id: L13-3
+    type: exploration
+    title: Checkpoints under pressure
+    points: 20
+    goal: |
+      Run the starter with checkpoints every three seconds, first as it is and then with unaligned
+      checkpoints. Compare how long they take while the job is backpressured, and find out why.
+    read: ["4. Barriers in a traffic jam"]
+    answer: ["L13-3 Comparison"]
+
+  - id: L13-4
+    type: boss
+    title: Everybody watches
+    points: 50
+    goal: |
+      The evening starts calm. After 15 seconds the final begins: the traffic doubles, and nine events
+      in ten belong to three players. Then a TaskManager crashes. The ledger must be right, and never
+      more than 45 seconds behind.
+    read: ["2. Skew", "3. Do less before you do more"]
+    predict: ["L13-4 Prediction"]
+    answer: ["L13-4 Retrospective"]
+    run:
+      program: levels/L13-the-hot-player/job
+      topic: {name: game.events, partitions: 4}
+      output: {name: studio.player_ledger, partitions: 2}
+      parallelism: 4
+      events: 120000
+      rate: 1200
+      seed: 134
+      hot_key_ratio: 0.1
+      timeout: 120s
+      drain_timeout: 60s
+      truth: player_events
+      mode: upsert
+    chaos:
+      - at: 15s
+        action: set_dials
+        dials: {rate: 2400, hot_key_ratio: 0.9}
+      - at: 35s
+        action: kill_taskmanager
+    slos:
+      - sli: missing_results
+        op: "<="
+        target: 0
+        unit: players
+        why: The famous ones are not the only ones who play.
+      - sli: wrong_results
+        op: "<="
+        target: 0
+        unit: players
+        why: What waits in memory for the next write must survive the crash.
+      - sli: restored_from_checkpoint
+        op: ">="
+        target: 1
+        unit: times
+        why: Reading everything again would take longer than the final.
+      - sli: result_delay_seconds
+        op: "<="
+        target: 45
+        unit: s
+        why: The SLA allows 45 seconds on a night with a crash.
+
+  - id: L13-5
+    type: quiz
+    title: Interview prep
+    points: 10
+    goal: Answer the three questions in NOTES.md in your own words, then compare with "Why this way? / Other options" in the guide.
+    answer: ["L13-5 Quiz 1", "L13-5 Quiz 2", "L13-5 Quiz 3"]

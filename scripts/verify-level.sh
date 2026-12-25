@@ -8,7 +8,10 @@
 #
 # With quests (comma-separated), only their expectations are played.
 # Expectations live in solutions/<level>/expect.txt, one per line:
-#   <variant> <quest-id>|unit pass|fail
+#   <variant> <quest-id>|unit pass|fail [<sli>]
+# A failing variant should name an SLI it must miss: failing for another
+# reason would prove nothing about the level. "build" means the run does not
+# start (it does not compile, or Flink refuses it).
 # Variant "starter" is the code as shipped. Any other variant is a directory
 # solutions/<level>/<variant>/ whose files are copied over levels/<level>/.
 # If the variant has a setup.sh, it runs first and is not copied (the raid
@@ -68,7 +71,7 @@ report() {
 # The loop reads expectations on fd 3 and every command gets /dev/null as
 # stdin: a command that reads stdin (kubectl exec -i, for one) would
 # otherwise swallow the remaining expectations and end the loop early.
-while read -r variant quest want <&3; do
+while read -r variant quest want reason <&3; do
   ran=$((ran + 1))
   git checkout -q -- "levels/$LEVEL"
   if [[ "$variant" != "starter" ]]; then
@@ -96,6 +99,7 @@ while read -r variant quest want <&3; do
 
   echo "::group::$variant / $quest (want $want)"
   set +e
+  rm -f ".quest/runs/$quest/missed.txt"
   bin/quest check "$quest" </dev/null
   code=$?
   set -e
@@ -106,6 +110,13 @@ while read -r variant quest want <&3; do
     2) got=fail ;;
     *) echo "::error::$variant / $quest: quest exited with $code (environment error)"; exit 1 ;;
   esac
+  if [[ "$got" == fail && "$want" == fail && -n "$reason" ]]; then
+    missed=$(cat ".quest/runs/$quest/missed.txt" 2>/dev/null || echo build)
+    if ! grep -qxF "$reason" <<<"$missed"; then
+      got="fail for another reason ($(tr '\n' ' ' <<<"$missed"))"
+      want="fail on $reason"
+    fi
+  fi
   report "$variant" "$quest" "$got" "$want"
 done 3< <(expectations)
 

@@ -219,18 +219,40 @@ func checkRun(t *testing.T, root string, l *Level, q *Quest) {
 	if r.Truth == "flagged" && r.Rules == nil || r.Truth == "tier_purchases" && r.Profiles == "" || r.Truth == "enriched" && r.Service == nil {
 		t.Errorf("%s: truth %s needs rules, profiles, or service", q.ID, r.Truth)
 	}
-	if n := time90(r); n > r.Timeout.Seconds() {
+	length := trafficSeconds(q)
+	if n := length * 1.1; n > r.Timeout.Seconds() {
 		t.Errorf("%s: the traffic takes %.0f s, more than its timeout leaves room for", q.ID, n)
 	}
 	for _, c := range q.Chaos {
-		if c.At.Seconds() > float64(r.Events)/r.Rate {
+		if c.At.Seconds() > length {
 			t.Errorf("%s: %s at %s comes after the traffic", q.ID, c.Action, c.At.Duration)
 		}
 	}
 }
 
-// time90 is how long the traffic takes, with some room.
-func time90(r *Run) float64 { return float64(r.Events) / r.Rate * 1.1 }
+// trafficSeconds is how long the game servers need, with the rates that the
+// chaos steps set on the way.
+func trafficSeconds(q *Quest) float64 {
+	left, rate, at := float64(q.Run.Events), q.Run.Rate, 0.0
+	for _, c := range q.Chaos {
+		next, ok := c.Dials["rate"]
+		if !ok {
+			continue
+		}
+		sent := rate * (c.At.Seconds() - at)
+		if sent >= left {
+			break
+		}
+		left, at = left-sent, c.At.Seconds()
+		switch n := next.(type) {
+		case int:
+			rate = float64(n)
+		case float64:
+			rate = n
+		}
+	}
+	return at + left/rate
+}
 
 // TestSpoilersStayOut checks that hints and reviews load from spoilers/, and
 // that they cannot slip back into level.yaml or name a quest that is gone.

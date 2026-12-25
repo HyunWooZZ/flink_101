@@ -1,0 +1,43 @@
+# Spoilers: the hints and reviews of every quest in this level.
+# `quest hint` opens one hint at a time; `quest show` prints the review once a
+# quest is passed.
+
+L10-1:
+  review: |
+    The result of an aggregation over a stream is a table that keeps changing. Flink sends the
+    changes: -U takes the old row back, +U puts the new one in. Two rows for one event, which is
+    why only sinks with a key, or with an idea of "delete", can take them.
+
+L10-2:
+  hints:
+    - "Two steps: first a sum per player and window, then a place for each of these rows. The script has only the first."
+    - "Flink recognizes one pattern as 'top N of a window' and runs it efficiently. https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/dev/table/sql/queries/window-topn/"
+    - "Pseudocode: SELECT ... FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY window_start, window_end ORDER BY spend DESC, player_id) AS place FROM (<the script's query, with window_end>)) WHERE place <= 3."
+  review: |
+    ROW_NUMBER with a filter on it is the pattern the planner looks for. Because it partitions by
+    the window, the result is final when the window closes, and each place is written once.
+    Without the player ID in ORDER BY, equal sums would rank by whichever row came first, and a
+    replay could give another board.
+
+L10-4:
+  hints:
+    - "There are two problems, one after the other: a plain join answers with today's tier, and the join that does it right first answers nothing at all."
+    - "SQL has words for 'as it was at that time': FOR SYSTEM_TIME AS OF. https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/dev/table/sql/queries/joins/#temporal-joins"
+    - "Now the output is empty until the upgrade. The join waits for the smaller watermark of its two inputs, and one of them has been silent since the start. L2 had the same problem; the SQL option is table.exec.source.idle-timeout."
+    - "Any solution must keep the versions of a player's tier apart by valid_from, look a purchase up by its own event_time, and keep time moving while the profiles are silent. In SQL: SET 'table.exec.source.idle-timeout' = '2s'; and JOIN profiles FOR SYSTEM_TIME AS OF e.event_time AS p ON ..."
+  review: |
+    The temporal join keeps the versions of each player's row and looks every purchase up in the
+    version of its time. For that it must be sure that no older version is still to come, which is
+    what the watermark of profiles says. A silent table says nothing, so you have to tell Flink
+    that silence means "nothing changed". The promise behind it: changes arrive before they hold.
+
+L10-5:
+  review: |
+    1. Everything that can change its mind: GROUP BY without a window, top N without a window,
+       plain joins whose sides change. They need a sink with a key (upsert-kafka, JDBC, Iceberg
+       v2). Window aggregations, interval joins, and temporal joins emit final rows.
+    2. Nothing does; every row could still find a partner. table.exec.state.ttl limits it, and then
+       a late partner finds nothing, and the result is silently incomplete.
+    3. SQL for what it can say: filters, aggregations, joins, the usual pipelines, and people who
+       know SQL. DataStream for your own state, timers, and side effects, and when you must
+       control the state across versions. They can be mixed in one job.

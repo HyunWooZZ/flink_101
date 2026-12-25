@@ -1,0 +1,41 @@
+# Spoilers: the hints and reviews of every quest in this level.
+# `quest hint` opens one hint at a time; `quest show` prints the review once a
+# quest is passed.
+
+L8-1:
+  review: |
+    The question behind every join is what must be remembered, and until when. A window join
+    forgets at the end of the window, an interval join after the interval, broadcast state keeps
+    everything on every task, and a regular join never forgets.
+
+L8-2:
+  hints:
+    - "A match from second 8 to second 12 is in two windows, and the join never sees both events together. Bigger windows only move the problem to other matches."
+    - "What you know is relative: the end comes 0 to 60 seconds after the start. There is a join that says exactly that. https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/dev/datastream/operators/joining/#interval-join"
+    - "Pseudocode: starts.keyBy(matchId).intervalJoin(ends.keyBy(matchId)).between(Duration.ZERO, Duration.ofMinutes(1)).process(new ProcessJoinFunction<...>() { collect new Match(start, end) })."
+  review: |
+    The interval join keeps each start until no end can match it any more: until the watermark is a
+    minute past it. It emits a pair as soon as both sides are there, so nothing waits for a window
+    to close, and a late event still finds its partner.
+
+L8-4:
+  hints:
+    - "Two mistakes hide in one field: it is gone after a crash, and it changes too early. Which of the SLOs catches which?"
+    - "Broadcast state survives the crash. For the time, keep more than one rule: a purchase needs the newest rule whose validFrom is not after the purchase's own time. https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/dev/datastream/fault-tolerance/broadcast_state/"
+    - "Pseudocode: processBroadcastElement puts the rule into ctx.getBroadcastState(RULES) under its ID. processElement goes through ctx.getBroadcastState(RULES).immutableEntries(), keeps those with validFrom <= e.eventTime, takes the one with the latest validFrom, and flags by it."
+  review: |
+    The rule came five seconds early on purpose: that gives every task time to receive it before it
+    holds. Judging by event time then makes the result independent of when each task got the
+    record, so a replay after the crash comes to the same judgment. Arrival order would not.
+
+L8-5:
+  review: |
+    1. Every task holds a copy, and all copies must be equal, or a rescaled job would restore
+       different truths. Only broadcast records reach every task in the same way, so only they may
+       write.
+    2. Broadcast it if it is small. For millions of players, key both streams by player and keep
+       the newest player record in keyed state (a temporal join in SQL, L10). A call to a service
+       per event is the third way (L9).
+    3. This one lets it pass without a flag. You could also buffer purchases in state until the
+       first rule comes, or load the rules when the function opens. The lab starts the traffic
+       only after the first rule is there; production will not be so kind.

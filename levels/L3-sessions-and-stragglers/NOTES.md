@@ -5,7 +5,7 @@
 
 ## L3-1 Prediction
 
-> The guide's evening has events at 0, 5, 12, 40, 44, and 70 seconds. Which windows do you get: tumbling of 15 s, sliding of 30 s every 15 s, sessions with a gap of 15 s?
+> The guide's evening has events at 0, 5, 12, 40, 47, and 70 seconds. Which windows do you get: tumbling of 15 s, sliding of 30 s every 15 s, sessions with a gap of 15 s?
 
 ## L3-1 Observation
 

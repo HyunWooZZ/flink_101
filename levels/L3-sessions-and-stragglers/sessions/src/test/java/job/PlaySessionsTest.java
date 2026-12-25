@@ -12,7 +12,7 @@ import studio.testkit.MiniJob;
 
 class PlaySessionsTest {
     /** The evening of the guide: seconds at which one player did something. */
-    private static final long[] EVENING = {0, 5, 12, 40, 44, 70};
+    private static final long[] EVENING = {0, 5, 12, 40, 47, 70};
 
     @Test
     void onePlayersEvening() throws Exception {

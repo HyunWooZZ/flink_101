@@ -1,0 +1,132 @@
+id: L15
+act: 4
+title: Three Times the Traffic
+book: "Ch. 3 The Architecture of Apache Flink (scaling), Ch. 10 Operating Flink (parallelism, scaling)"
+guide: docs/levels/L15-three-times-the-traffic.md
+notes: NOTES.md
+needs: [adaptive]
+
+sla: |
+  Our promise to the community team, who read studio.player_scores:
+  - Every score is right and at most 30 seconds old, on a quiet Tuesday and on launch night.
+  - When the platform team adds machines, nobody has to deploy anything to use them.
+
+quests:
+  - id: L15-1
+    type: tutorial
+    title: How many tasks do you need?
+    points: 10
+    goal: |
+      Work out from the rate and the cost of an event how many tasks the job needs, now and with three
+      times the traffic, and check it against the web UI. Commands are in the guide.
+    read: ["1. Capacity is arithmetic"]
+    predict: ["L15-1 Prediction"]
+    answer: ["L15-1 Observation"]
+
+  - id: L15-2
+    type: mission
+    title: Room to grow
+    points: 30
+    goal: |
+      Scoring takes 4 milliseconds per event, and tonight 1,200 events come per second. The cluster has
+      eight slots, and the job uses two of them. Let it use what is there.
+    read: ["1. Capacity is arithmetic", "2. The two numbers of parallelism"]
+    predict: ["L15-2 Prediction"]
+    run:
+      program: levels/L15-three-times-the-traffic/job
+      taskmanagers: 4
+      topic: {name: game.events, partitions: 8}
+      output: {name: studio.player_scores, partitions: 2}
+      events: 72000
+      rate: 1200
+      seed: 152
+      timeout: 90s
+      drain_timeout: 40s
+      truth: player_events
+      mode: upsert
+    slos:
+      - sli: missing_results
+        op: "<="
+        target: 0
+        unit: players
+        why: Every player has a score.
+      - sli: wrong_results
+        op: "<="
+        target: 0
+        unit: players
+        why: Scores decide who may enter the tournament.
+      - sli: result_delay_seconds
+        op: "<="
+        target: 30
+        unit: s
+        why: The SLA allows a score to be 30 seconds old.
+
+  - id: L15-3
+    type: exploration
+    title: Who turns the knob?
+    points: 20
+    goal: |
+      Compare four ways to scale a job: by hand, reactive to the machines, with the operator's
+      autoscaler, and through the REST API. Try the last one on the running job, and write down which one
+      you would trust with launch night.
+    read: ["3. The adaptive scheduler", "4. Who decides"]
+    answer: ["L15-3 Comparison"]
+
+  - id: L15-4
+    type: boss
+    title: Launch night
+    points: 50
+    goal: |
+      The evening starts with one TaskManager and 300 events per second. After 20 seconds the traffic
+      is four times that, and shortly after, the platform team adds three machines. The job must take
+      them on its own, catch up, and lose nothing.
+    read: ["2. The two numbers of parallelism", "3. The adaptive scheduler"]
+    predict: ["L15-4 Prediction"]
+    answer: ["L15-4 Retrospective"]
+    run:
+      program: levels/L15-three-times-the-traffic/job
+      taskmanagers: 1
+      topic: {name: game.events, partitions: 8}
+      output: {name: studio.player_scores, partitions: 2}
+      events: 102000
+      rate: 300
+      seed: 154
+      timeout: 130s
+      drain_timeout: 60s
+      truth: player_events
+      mode: upsert
+    chaos:
+      - at: 20s
+        action: set_dials
+        dials: {rate: 1200}
+      - at: 25s
+        action: scale_taskmanagers
+        count: 4
+    slos:
+      - sli: missing_results
+        op: "<="
+        target: 0
+        unit: players
+        why: Every player has a score.
+      - sli: wrong_results
+        op: "<="
+        target: 0
+        unit: players
+        why: Growing must not cost a single event.
+      - sli: restored_from_checkpoint
+        op: ">="
+        target: 1
+        unit: times
+        why: A job that grows restarts from its newest checkpoint, and not from the start of the topic.
+      - sli: result_delay_seconds
+        op: "<="
+        target: 60
+        unit: s
+        why: On launch night the community team accepts a minute until the new machines work.
+
+  - id: L15-5
+    type: quiz
+    title: Interview prep
+    points: 10
+    goal: Answer the three questions in NOTES.md in your own words, then compare with "Why this way? / Other options" in the guide.
+    answer: ["L15-5 Quiz 1", "L15-5 Quiz 2", "L15-5 Quiz 3"]

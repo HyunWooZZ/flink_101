@@ -1,0 +1,143 @@
+id: L8
+act: 3
+title: Two Streams
+book: "Ch. 5 The DataStream API (multistream transformations), Ch. 6 Joining Streams on Time, Ch. 7 Broadcast State"
+guide: docs/levels/L8-two-streams.md
+notes: NOTES.md
+
+sla: |
+  Our promise to game design (studio.match_results) and the fraud team (studio.flagged_purchases):
+  - Every match that ends within a minute has one row with its result and its length.
+  - A new fraud rule holds from the second it says, without a release, and for every purchase from
+    then on.
+
+quests:
+  - id: L8-1
+    type: tutorial
+    title: Which join is it?
+    points: 10
+    goal: |
+      Six questions from the studio, five ways to bring two streams together. Decide which one fits
+      each, before you write any code. The guide has the questions.
+    read: ["1. Joining is remembering"]
+    predict: ["L8-1 Prediction"]
+    answer: ["L8-1 Observation"]
+
+  - id: L8-2
+    type: mission
+    title: Start meets end
+    points: 30
+    goal: |
+      A match is two events, its start and its end. Game design wants one row per match, with the
+      result and how long it took. The job joins them in 10-second windows, and loses every match that
+      does not fit into one.
+    read: ["1. Joining is remembering", "2. Joining within an interval"]
+    predict: ["L8-2 Prediction"]
+    run:
+      program: levels/L8-two-streams/matches
+      topic: {name: game.events, partitions: 4}
+      output: {name: studio.match_results, partitions: 2}
+      parallelism: 2
+      events: 45000
+      rate: 500
+      seed: 82
+      players: 5000
+      late_ratio: 0.2
+      late_max_delay_ms: 2000
+      timeout: 120s
+      drain_timeout: 40s
+      truth: matches
+      mode: append
+      limit: 60s
+    slos:
+      - sli: missing_results
+        op: "<="
+        target: 0
+        unit: matches
+        why: Long matches are the ones game design asks about, and the first to get lost.
+      - sli: wrong_results
+        op: "<="
+        target: 0
+        unit: matches
+        why: A row holds the player, the result, and the duration.
+      - sli: duplicate_results
+        op: "<="
+        target: 0
+        unit: rows
+        why: One match, one row.
+      - sli: result_delay_seconds
+        op: "<="
+        target: 10
+        unit: s
+        why: Once both events are there, nothing is worth waiting for.
+
+  - id: L8-3
+    type: exploration
+    title: The state of a join
+    points: 20
+    goal: |
+      Run L8-2 with an interval of one minute and of one hour, with checkpoints on, and compare the
+      state. Then work out what a join without any time limit would keep.
+    read: ["2. Joining within an interval"]
+    answer: ["L8-3 Comparison"]
+
+  - id: L8-4
+    type: boss
+    title: Rules without a release
+    points: 50
+    goal: |
+      The fraud team publishes rules in a topic: flag purchases of at least so much, from this second
+      on. Half a minute into the evening a stricter rule comes, five seconds before it holds, and
+      later a TaskManager crashes. Every purchase must be judged by the rule that held when it was
+      made.
+    read: ["3. Broadcast state", "4. Rules have a time, too"]
+    predict: ["L8-4 Prediction"]
+    answer: ["L8-4 Retrospective"]
+    run:
+      program: levels/L8-two-streams/flags
+      topic: {name: game.events, partitions: 4}
+      output: {name: studio.flagged_purchases, partitions: 2}
+      parallelism: 2
+      events: 64000
+      rate: 800
+      seed: 84
+      timeout: 120s
+      drain_timeout: 60s
+      truth: flagged
+      mode: upsert
+      rules: {topic: studio.rules, min_amount: 14000}
+    chaos:
+      - at: 30s
+        action: publish_rule
+        min_amount: 9000
+        lead: 5s
+      - at: 50s
+        action: kill_taskmanager
+    slos:
+      - sli: missing_results
+        op: "<="
+        target: 0
+        unit: purchases
+        why: A purchase that the rule covers and nobody flags is money gone.
+      - sli: unexpected_results
+        op: "<="
+        target: 0
+        unit: purchases
+        why: The rule says from when it holds; before that, the player did nothing wrong.
+      - sli: wrong_results
+        op: "<="
+        target: 0
+        unit: purchases
+        why: The row names the rule, and support quotes it to the player.
+      - sli: result_delay_seconds
+        op: "<="
+        target: 40
+        unit: s
+        why: The fraud team acts within a minute, crash included.
+
+  - id: L8-5
+    type: quiz
+    title: Interview prep
+    points: 10
+    goal: Answer the three questions in NOTES.md in your own words, then compare with "Why this way? / Other options" in the guide.
+    answer: ["L8-5 Quiz 1", "L8-5 Quiz 2", "L8-5 Quiz 3"]

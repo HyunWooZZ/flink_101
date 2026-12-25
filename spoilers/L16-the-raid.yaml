@@ -1,0 +1,35 @@
+# Spoilers: the hints and reviews of every quest in this level.
+# `quest hint` opens one hint at a time; `quest show` prints the review once a
+# quest is passed.
+
+L16-1:
+  hints:
+    - "The first crash comes after nine seconds. Is there a checkpoint by then?"
+    - "Between the crashes, the job must catch up. Compare how long each outage takes with the time until the next one."
+    - "If L6-4 passes with an interval of a few seconds, this one does too. If receipts are missing, look at the transaction timeout and the prefix; if they are doubled, at the guarantee."
+  review: |
+    Four crashes, and the readers of committed data saw each receipt once. That is the whole idea of
+    this course in one sentence: crashes cost time, and nothing else.
+
+L16-2:
+  hints:
+    - "The service's bad moment and the crash overlap. After the restart, the job asks again for everything since the last checkpoint, on top of the new matches."
+    - "Compare capacity with rate × latency × attempts in the worst phase: 160 × 1 × 1.7."
+    - "Enough attempts, a pause between them that grows but stays short, a timeout for all of them that is longer than the bad moment, and a capacity in the hundreds."
+  review: |
+    Retries, capacity, and backpressure each do one part: retries survive single failures, capacity
+    bounds what you do to the service, and backpressure leaves the rest in Kafka until it is over.
+
+L16-3:
+  hints:
+    - "If the counts are too low, something waited outside of Flink's state when the machine died."
+    - "If they are late, count the writes per second after your aggregation, and multiply by 3 ms."
+    - "A window of a second per player, by processing time, passes. A longer one writes less and is later."
+  review: |
+    Doubling the traffic of three players did not change the number of writes at all. A design that
+    does less work is worth more than machines that do more of it.
+
+L16-4:
+  review: |
+    Keep these three texts. They are what an interviewer asks for, and what the next engineer needs at
+    three in the morning.
