@@ -29,6 +29,17 @@ class JsonTest {
         assertNull(Json.event(bytes("42")));
     }
 
+    @Test
+    void readsRulesAndSkipsWhatIsNone() {
+        Rule r = Json.rule(bytes("{\"rule_id\":\"rule-1\",\"min_amount\":14000,\"valid_from\":\"1970-01-01T00:00:05Z\"}"));
+        assertEquals("rule-1", r.ruleId);
+        assertEquals(14000, r.minAmount);
+        assertEquals(5000, r.validFrom);
+        assertNull(Json.rule(bytes("{\"rule_id\":\"rule-1\",\"min_am")));
+        assertNull(Json.rule(bytes("{\"rule_id\":\"rule-1\"}")));
+        assertNull(Json.rule(bytes("{\"rule_id\":\"rule-1\",\"min_amount\":1,\"valid_from\":\"soon\"}")));
+    }
+
     public static class Row {
         public String playerId = "p1";
         public long events = 3;

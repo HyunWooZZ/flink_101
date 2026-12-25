@@ -1,15 +1,17 @@
 package studio;
 
-import java.io.IOException;
 import org.apache.flink.api.common.serialization.DeserializationSchema;
 import org.apache.flink.api.common.typeinfo.TypeInformation;
 import org.apache.flink.api.java.functions.KeySelector;
+import org.apache.flink.connector.base.DeliveryGuarantee;
 import org.apache.flink.connector.kafka.sink.KafkaRecordSerializationSchema;
 import org.apache.flink.connector.kafka.sink.KafkaSink;
 import org.apache.flink.connector.kafka.sink.KafkaSinkBuilder;
 import org.apache.flink.connector.kafka.source.KafkaSource;
 import org.apache.flink.connector.kafka.source.enumerator.initializer.OffsetsInitializer;
+import org.apache.flink.metrics.Counter;
 import org.apache.flink.util.ParameterTool;
+import org.apache.flink.util.function.SerializableFunction;
 import org.apache.kafka.clients.producer.ProducerRecord;
 
 /**
@@ -19,31 +21,34 @@ import org.apache.kafka.clients.producer.ProducerRecord;
 public final class Studio {
     private Studio() {}
 
-    /** Reads the game events of {@code --input} from the beginning. Unreadable records are skipped. */
+    /** Reads the game events of {@code --input} from the beginning. Unreadable records are skipped and counted. */
     public static KafkaSource<GameEvent> events(ParameterTool args) {
         return KafkaSource.<GameEvent>builder()
                 .setBootstrapServers(args.getRequired("brokers"))
                 .setTopics(args.getRequired("input"))
                 .setGroupId(args.get("group", "quest"))
                 .setStartingOffsets(OffsetsInitializer.earliest())
-                .setValueOnlyDeserializer(new GameEventSchema())
+                .setValueOnlyDeserializer(new JsonSchema<>(GameEvent.class, Json::event))
                 .build();
     }
 
-    /** Reads the fraud team's rules from {@code --rules}, from the beginning, and waits for new ones. */
+    /**
+     * Reads the fraud team's rules from {@code --rules}, from the beginning, and waits for new ones.
+     * Unreadable ones are skipped and counted.
+     */
     public static KafkaSource<Rule> rules(ParameterTool args) {
         return KafkaSource.<Rule>builder()
                 .setBootstrapServers(args.getRequired("brokers"))
                 .setTopics(args.getRequired("rules"))
                 .setGroupId(args.get("group", "quest") + "-rules")
                 .setStartingOffsets(OffsetsInitializer.earliest())
-                .setValueOnlyDeserializer(new RuleSchema())
+                .setValueOnlyDeserializer(new JsonSchema<>(Rule.class, Json::rule))
                 .build();
     }
 
     /**
-     * Writes results to {@code --output} as JSON, at least once. The key decides the partition, so
-     * all versions of a result stay in order.
+     * Writes results to {@code --output} as JSON, at least once if the job takes checkpoints. The key
+     * decides the partition, so all versions of a result stay in order.
      */
     public static <T> KafkaSink<T> sink(ParameterTool args, KeySelector<T, String> key) {
         return sinkBuilder(args, key).build();
@@ -53,6 +58,8 @@ public final class Studio {
     public static <T> KafkaSinkBuilder<T> sinkBuilder(ParameterTool args, KeySelector<T, String> key) {
         return KafkaSink.<T>builder()
                 .setBootstrapServers(args.getRequired("brokers"))
+                // The default, NONE, lets a checkpoint complete while records are still on their way.
+                .setDeliveryGuarantee(DeliveryGuarantee.AT_LEAST_ONCE)
                 .setRecordSerializer(new JsonRecords<>(args.getRequired("output"), key));
     }
 
@@ -64,41 +71,43 @@ public final class Studio {
         java.util.concurrent.locks.LockSupport.parkNanos(micros * 1000);
     }
 
-    private static final class GameEventSchema implements DeserializationSchema<GameEvent> {
+    /**
+     * Reads one kind of record. The reader returns null for what is not one: Flink skips it, and the
+     * metric unreadableRecords says how many there were.
+     */
+    private static final class JsonSchema<T> implements DeserializationSchema<T> {
         private static final long serialVersionUID = 1;
+        private final Class<T> type;
+        private final SerializableFunction<byte[], T> reader;
+        private transient Counter unreadable;
 
-        @Override
-        public GameEvent deserialize(byte[] message) throws IOException {
-            return message == null ? null : Json.event(message); // null: Flink skips the record
+        JsonSchema(Class<T> type, SerializableFunction<byte[], T> reader) {
+            this.type = type;
+            this.reader = reader;
         }
 
         @Override
-        public boolean isEndOfStream(GameEvent next) {
+        public void open(InitializationContext context) {
+            unreadable = context.getMetricGroup().counter("unreadableRecords");
+        }
+
+        @Override
+        public T deserialize(byte[] message) {
+            T value = message == null ? null : reader.apply(message);
+            if (value == null) {
+                unreadable.inc();
+            }
+            return value;
+        }
+
+        @Override
+        public boolean isEndOfStream(T next) {
             return false;
         }
 
         @Override
-        public TypeInformation<GameEvent> getProducedType() {
-            return TypeInformation.of(GameEvent.class);
-        }
-    }
-
-    private static final class RuleSchema implements DeserializationSchema<Rule> {
-        private static final long serialVersionUID = 1;
-
-        @Override
-        public Rule deserialize(byte[] message) throws IOException {
-            return Json.rule(message);
-        }
-
-        @Override
-        public boolean isEndOfStream(Rule next) {
-            return false;
-        }
-
-        @Override
-        public TypeInformation<Rule> getProducedType() {
-            return TypeInformation.of(Rule.class);
+        public TypeInformation<T> getProducedType() {
+            return TypeInformation.of(type);
         }
     }
 
