@@ -6,6 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
+import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
+import org.apache.flink.util.ParameterTool;
 import org.junit.jupiter.api.Test;
 import studio.GameEvent;
 import studio.testkit.MiniJob;
@@ -45,6 +48,14 @@ class BadgesTest {
     @Test
     void aSecondCopyIsNoSecondWin() throws Exception {
         assertEquals(List.of(), badges(end(1, "p1", "win"), end(1, "p1", "win"), end(2, "p1", "win")));
+    }
+
+    /** Flink looks at every source, sink, and type here. In the lab it would do so after the submission. */
+    @Test
+    void theWholeJobCanBeBuilt() {
+        StreamExecutionEnvironment env = StreamExecutionEnvironment.createLocalEnvironment();
+        Badges.define(env, ParameterTool.fromMap(Map.of("brokers", "localhost:9092", "input", "in", "output", "out", "dead-letters", "dead")));
+        env.getStreamGraph();
     }
 
     @Test

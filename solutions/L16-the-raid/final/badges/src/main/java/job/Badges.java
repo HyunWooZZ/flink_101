@@ -1,5 +1,6 @@
 package job;
 
+import java.io.Serializable;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -25,6 +26,7 @@ import org.apache.flink.streaming.api.functions.ProcessFunction;
 import org.apache.flink.util.Collector;
 import org.apache.flink.util.OutputTag;
 import org.apache.flink.util.ParameterTool;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import studio.GameEvent;
 import studio.Json;
 
@@ -58,8 +60,13 @@ public class Badges {
     static final OutputTag<byte[]> UNREADABLE = new OutputTag<>("unreadable") {};
 
     public static void main(String[] argv) throws Exception {
-        ParameterTool args = ParameterTool.fromArgs(argv);
         StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
+        define(env, ParameterTool.fromArgs(argv));
+        env.execute("badges");
+    }
+
+    /** The whole job, up to the point of running it. */
+    static void define(StreamExecutionEnvironment env, ParameterTool args) {
         env.enableCheckpointing(4_000);
         // The clock belongs to the source: there it runs per partition. After a crash one partition
         // is read faster than the other, and a clock behind the source would call the slower one late.
@@ -81,7 +88,6 @@ public class Badges {
                 .sinkTo(sink(args, args.getRequired("output"), b -> b.matchId.getBytes(), Json::write))
                 .uid("badges")
                 .name("badges");
-        env.execute("badges");
     }
 
     static KafkaSource<Incoming> source(ParameterTool args) {
@@ -99,17 +105,31 @@ public class Badges {
         return KafkaSink.<T>builder()
                 .setBootstrapServers(args.getRequired("brokers"))
                 .setDeliveryGuarantee(DeliveryGuarantee.AT_LEAST_ONCE)
-                .setRecordSerializer(
-                        KafkaRecordSerializationSchema.<T>builder()
-                                .setTopic(topic)
-                                .setKeySerializationSchema(key::apply)
-                                .setValueSerializationSchema(value::apply)
-                                .build())
+                .setRecordSerializer(new Records<>(topic, key, value))
                 .build();
     }
 
-    interface ToBytes<T> extends java.io.Serializable {
+    interface ToBytes<T> extends Serializable {
         byte[] apply(T value);
+    }
+
+    /** A class and not a lambda: Flink asks a serializer for its type, and a lambda has none to show. */
+    static class Records<T> implements KafkaRecordSerializationSchema<T> {
+        private static final long serialVersionUID = 1;
+        private final String topic;
+        private final ToBytes<T> key;
+        private final ToBytes<T> value;
+
+        Records(String topic, ToBytes<T> key, ToBytes<T> value) {
+            this.topic = topic;
+            this.key = key;
+            this.value = value;
+        }
+
+        @Override
+        public ProducerRecord<byte[], byte[]> serialize(T element, KafkaSinkContext ctx, Long timestamp) {
+            return new ProducerRecord<>(topic, key.apply(element), value.apply(element));
+        }
     }
 
     /** From the events to the badges. */
