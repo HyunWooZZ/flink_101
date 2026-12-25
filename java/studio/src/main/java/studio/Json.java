@@ -59,10 +59,17 @@ public final class Json {
         }
     }
 
-    /** Reads a rule of the fraud team. */
-    public static Rule rule(byte[] json) throws IOException {
-        JsonNode n = MAPPER.readTree(json);
-        return new Rule(n.get("rule_id").asText(), n.get("min_amount").asLong(), time(n.get("valid_from").asText()));
+    /** Reads a rule of the fraud team, or returns null if the record is not one. */
+    public static Rule rule(byte[] json) {
+        try {
+            JsonNode n = MAPPER.readTree(json);
+            if (n == null || !n.hasNonNull("rule_id") || !n.hasNonNull("min_amount") || !n.hasNonNull("valid_from")) {
+                return null;
+            }
+            return new Rule(n.get("rule_id").asText(), n.get("min_amount").asLong(), time(n.get("valid_from").asText()));
+        } catch (IOException | RuntimeException notARule) {
+            return null;
+        }
     }
 
     /** Milliseconds since 1970 of an ISO-8601 timestamp. */
