@@ -41,6 +41,8 @@ A pair is emitted as soon as both are there. An event leaves the state when the 
 
 Broadcast state is a map, is part of every checkpoint, and every task keeps all of it on its heap. It suits rules, settings, and small tables. It does not suit ten million players.
 
+Nothing leaves it by itself. If you remove old entries, decide by the broadcast records alone, so that every task removes the same ones.
+
 ### 4. Rules have a time, too
 
 Two tasks receive the same rule at slightly different moments, and a crash moves those moments again. If a rule counts "from when it arrives", the same purchase is judged differently on different days. Give the rule a **time of its own** (`validFrom`), publish it a little before, and judge each event by the rule that held at the event's time. Then the answer depends on the data and not on the network.
@@ -60,7 +62,7 @@ Two tasks receive the same rule at slightly different moments, and a crash moves
 
 ### 🗺️ L8-3 The state of a join
 
-Add `env.enableCheckpointing(3_000)` to `MatchResults`, and read `state` in quest's output.
+Change the upper bound in `MatchResults`, and read `state` in quest's output.
 
 | Upper bound | State after the run |
 |---|---|
