@@ -1,6 +1,8 @@
 -- Every purchase with the tier its player had at that moment, for marketing.
 -- quest runs this script as one job.
 
+SET 'execution.checkpointing.interval' = '5s';
+
 CREATE TABLE game_events (
   event_id    STRING,
   event_type  STRING,
@@ -14,6 +16,7 @@ CREATE TABLE game_events (
   'properties.bootstrap.servers' = 'kafka:9092',
   'properties.group.id' = 'tiers',
   'scan.startup.mode' = 'earliest-offset',
+  'scan.watermark.idle-timeout' = '5s',
   'format' = 'json',
   'json.timestamp-format.standard' = 'ISO-8601',
   'json.ignore-parse-errors' = 'true'
@@ -53,5 +56,5 @@ CREATE TABLE tier_purchases (
 INSERT INTO tier_purchases
 SELECT e.event_id, e.player_id, e.amount, p.tier
 FROM (SELECT * FROM game_events WHERE event_type = 'purchase') AS e
-JOIN profiles FOR SYSTEM_TIME AS OF e.event_time AS p
+LEFT JOIN profiles FOR SYSTEM_TIME AS OF e.event_time AS p
 ON e.player_id = p.player_id;

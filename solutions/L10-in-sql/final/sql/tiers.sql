@@ -1,7 +1,7 @@
-SET 'table.exec.source.idle-timeout' = '2s';
-
 -- Every purchase with the tier its player had at that moment, for marketing.
 -- quest runs this script as one job.
+
+SET 'execution.checkpointing.interval' = '5s';
 
 CREATE TABLE game_events (
   event_id    STRING,
@@ -16,12 +16,14 @@ CREATE TABLE game_events (
   'properties.bootstrap.servers' = 'kafka:9092',
   'properties.group.id' = 'tiers',
   'scan.startup.mode' = 'earliest-offset',
+  'scan.watermark.idle-timeout' = '5s',
   'format' = 'json',
   'json.timestamp-format.standard' = 'ISO-8601',
   'json.ignore-parse-errors' = 'true'
 );
 
--- One record per change of a player's tier; valid_from says since when.
+-- One record per change of a player's tier; valid_from says since when. Silent
+-- most of the time, which must not hold the purchases back.
 CREATE TABLE profiles (
   player_id   STRING,
   tier        STRING,
@@ -33,6 +35,7 @@ CREATE TABLE profiles (
   'topic' = 'studio.profiles',
   'properties.bootstrap.servers' = 'kafka:9092',
   'properties.group.id' = 'tiers-profiles',
+  'scan.watermark.idle-timeout' = '2s',
   'key.format' = 'raw',
   'value.format' = 'json',
   'value.json.timestamp-format.standard' = 'ISO-8601'
@@ -55,5 +58,5 @@ CREATE TABLE tier_purchases (
 INSERT INTO tier_purchases
 SELECT e.event_id, e.player_id, e.amount, p.tier
 FROM (SELECT * FROM game_events WHERE event_type = 'purchase') AS e
-JOIN profiles FOR SYSTEM_TIME AS OF e.event_time AS p
+LEFT JOIN profiles FOR SYSTEM_TIME AS OF e.event_time AS p
 ON e.player_id = p.player_id;
