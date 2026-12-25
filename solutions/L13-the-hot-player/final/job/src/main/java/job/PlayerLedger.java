@@ -35,8 +35,8 @@ public class PlayerLedger {
         StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
         env.enableCheckpointing(5_000);
         DataStream<GameEvent> events =
-                env.fromSource(Studio.events(args), WatermarkStrategy.noWatermarks(), "game events");
-        build(events).sinkTo(Studio.sink(args, c -> c.playerId)).name("player ledger");
+                env.fromSource(Studio.events(args), WatermarkStrategy.noWatermarks(), "game events").uid("game-events");
+        build(events).sinkTo(Studio.sink(args, c -> c.playerId)).uid("player-ledger").name("player ledger");
         env.execute("player-ledger");
     }
 
@@ -48,8 +48,9 @@ public class PlayerLedger {
                 ones.keyBy(c -> c.playerId)
                         .window(TumblingProcessingTimeWindows.of(Duration.ofSeconds(1)))
                         .reduce((x, y) -> new Count(x.playerId, x.events + y.events))
+                        .uid("add-up-a-second")
                         .name("add up a second");
-        return perSecond.keyBy(c -> c.playerId).process(new Ledger()).name("write to the ledger");
+        return perSecond.keyBy(c -> c.playerId).process(new Ledger()).uid("ledger").name("write to the ledger");
     }
 
     /** Adds to a player's total, and writes the row. Do not make the store faster than it is. */
@@ -64,7 +65,8 @@ public class PlayerLedger {
 
         @Override
         public void processElement(Count c, Context ctx, Collector<Count> out) throws Exception {
-            long n = (total.value() == null ? 0 : total.value()) + c.events;
+            Long before = total.value();
+            long n = (before == null ? 0 : before) + c.events;
             total.update(n);
             Studio.slowWrite(WRITE_MICROS);
             out.collect(new Count(c.playerId, n));

@@ -33,15 +33,15 @@ public class PlayerLedger {
         StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
         env.enableCheckpointing(5_000);
         DataStream<GameEvent> events =
-                env.fromSource(Studio.events(args), WatermarkStrategy.noWatermarks(), "game events");
-        build(events).sinkTo(Studio.sink(args, c -> c.playerId)).name("player ledger");
+                env.fromSource(Studio.events(args), WatermarkStrategy.noWatermarks(), "game events").uid("game-events");
+        build(events).sinkTo(Studio.sink(args, c -> c.playerId)).uid("player-ledger").name("player ledger");
         env.execute("player-ledger");
     }
 
     /** From the events to the rows. */
     public static DataStream<Count> build(DataStream<GameEvent> events) {
         DataStream<Count> ones = events.map(e -> new Count(e.playerId, 1)).name("one event");
-        return ones.flatMap(new Buffer()).keyBy(c -> c.playerId).process(new Ledger()).name("write to the ledger");
+        return ones.flatMap(new Buffer()).keyBy(c -> c.playerId).process(new Ledger()).uid("ledger").name("write to the ledger");
     }
 
     /** Adds up in a map and passes it on once a second. The map is not state. */
@@ -72,7 +72,8 @@ public class PlayerLedger {
 
         @Override
         public void processElement(Count c, Context ctx, Collector<Count> out) throws Exception {
-            long n = (total.value() == null ? 0 : total.value()) + c.events;
+            Long before = total.value();
+            long n = (before == null ? 0 : before) + c.events;
             total.update(n);
             Studio.slowWrite(WRITE_MICROS);
             out.collect(new Count(c.playerId, n));

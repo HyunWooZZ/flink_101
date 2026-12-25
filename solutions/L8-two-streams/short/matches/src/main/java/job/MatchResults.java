@@ -33,12 +33,14 @@ public class MatchResults {
     public static void main(String[] argv) throws Exception {
         ParameterTool args = ParameterTool.fromArgs(argv);
         StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
+        env.enableCheckpointing(3_000);
         WatermarkStrategy<GameEvent> clock =
                 WatermarkStrategy.<GameEvent>forBoundedOutOfOrderness(Duration.ofSeconds(3))
                         .withTimestampAssigner((e, t) -> e.eventTime)
                         .withIdleness(Duration.ofSeconds(5));
-        build(env.fromSource(Studio.events(args), clock, "game events"))
+        build(env.fromSource(Studio.events(args), clock, "game events").uid("game-events"))
                 .sinkTo(Studio.sink(args, m -> m.matchId))
+                .uid("match-results")
                 .name("match results");
         env.execute("match-results");
     }
@@ -51,6 +53,7 @@ public class MatchResults {
                 .intervalJoin(ends.keyBy(e -> e.matchId))
                 .between(Duration.ZERO, Duration.ofSeconds(20))
                 .process(new Pair())
+                .uid("start-meets-end")
                 .name("start meets end");
     }
 

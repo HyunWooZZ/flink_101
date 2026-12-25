@@ -2,12 +2,10 @@ package job;
 
 import java.time.Duration;
 import org.apache.flink.api.common.eventtime.WatermarkStrategy;
+import org.apache.flink.api.common.functions.AggregateFunction;
 import org.apache.flink.streaming.api.datastream.DataStream;
 import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
-import org.apache.flink.streaming.api.functions.windowing.ProcessWindowFunction;
 import org.apache.flink.streaming.api.windowing.assigners.EventTimeSessionWindows;
-import org.apache.flink.streaming.api.windowing.windows.TimeWindow;
-import org.apache.flink.util.Collector;
 import org.apache.flink.util.ParameterTool;
 import studio.GameEvent;
 import studio.Studio;
@@ -48,22 +46,40 @@ public class PlaySessions {
     public static DataStream<Session> build(DataStream<GameEvent> events) {
         return events.keyBy(e -> e.playerId)
                 .window(EventTimeSessionWindows.withGap(Duration.ofSeconds(10)))
-                .process(new Summarize())
+                .aggregate(new Summarize())
                 .name("summarize");
     }
 
-    static class Summarize extends ProcessWindowFunction<GameEvent, Session, String, TimeWindow> {
+    /** Sums up while the events come in, so a window keeps one row and not its events. */
+    static class Summarize implements AggregateFunction<GameEvent, Session, Session> {
         @Override
-        public void process(String playerId, Context ctx, Iterable<GameEvent> events, Collector<Session> out) {
+        public Session createAccumulator() {
             Session s = new Session();
-            s.playerId = playerId;
             s.sessionStart = Long.MAX_VALUE;
-            for (GameEvent e : events) { // in no particular order
-                s.sessionStart = Math.min(s.sessionStart, e.eventTime);
-                s.lastEvent = Math.max(s.lastEvent, e.eventTime);
-                s.events++;
-            }
-            out.collect(s);
+            return s;
+        }
+
+        @Override
+        public Session add(GameEvent e, Session s) { // in no particular order
+            s.playerId = e.playerId;
+            s.sessionStart = Math.min(s.sessionStart, e.eventTime);
+            s.lastEvent = Math.max(s.lastEvent, e.eventTime);
+            s.events++;
+            return s;
+        }
+
+        @Override
+        public Session getResult(Session s) {
+            return s;
+        }
+
+        /** For windows that can become one. */
+        @Override
+        public Session merge(Session a, Session b) {
+            a.sessionStart = Math.min(a.sessionStart, b.sessionStart);
+            a.lastEvent = Math.max(a.lastEvent, b.lastEvent);
+            a.events += b.events;
+            return a;
         }
     }
 }

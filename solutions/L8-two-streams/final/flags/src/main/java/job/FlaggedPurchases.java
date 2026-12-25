@@ -1,7 +1,11 @@
 package job;
 
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import org.apache.flink.api.common.eventtime.WatermarkStrategy;
+import org.apache.flink.api.common.state.BroadcastState;
 import org.apache.flink.api.common.state.MapStateDescriptor;
 import org.apache.flink.streaming.api.datastream.DataStream;
 import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
@@ -27,15 +31,23 @@ public class FlaggedPurchases {
     static final MapStateDescriptor<String, Rule> RULES =
             new MapStateDescriptor<>("rules", String.class, Rule.class);
 
+    /** How long a replaced rule is kept: longer than Kafka keeps the purchases, so none can still need it. */
+    static final long KEEP_MS = Duration.ofDays(8).toMillis();
+
     public static void main(String[] argv) throws Exception {
         ParameterTool args = ParameterTool.fromArgs(argv);
         StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
         env.enableCheckpointing(3_000);
         DataStream<GameEvent> events =
-                env.fromSource(Studio.events(args), WatermarkStrategy.noWatermarks(), "game events");
+                env.fromSource(Studio.events(args), WatermarkStrategy.noWatermarks(), "game events").uid("game-events");
         DataStream<Rule> rules =
-                env.fromSource(Studio.rules(args), WatermarkStrategy.noWatermarks(), "rules").setParallelism(1);
-        build(events, rules).sinkTo(Studio.sink(args, f -> f.eventId)).name("flagged purchases");
+                env.fromSource(Studio.rules(args), WatermarkStrategy.noWatermarks(), "rules")
+                        .setParallelism(1)
+                        .uid("rules");
+        build(events, rules)
+                .sinkTo(Studio.sink(args, f -> f.eventId))
+                .uid("flagged-purchases")
+                .name("flagged purchases");
         env.execute("flagged-purchases");
     }
 
@@ -44,6 +56,7 @@ public class FlaggedPurchases {
         return events.filter(e -> GameEvent.PURCHASE.equals(e.eventType))
                 .connect(rules.broadcast(RULES))
                 .process(new Judge())
+                .uid("judge")
                 .name("judge");
     }
 
@@ -51,7 +64,36 @@ public class FlaggedPurchases {
     static class Judge extends BroadcastProcessFunction<GameEvent, Rule, Flag> {
         @Override
         public void processBroadcastElement(Rule rule, Context ctx, Collector<Flag> out) throws Exception {
-            ctx.getBroadcastState(RULES).put(rule.ruleId, rule);
+            BroadcastState<String, Rule> rules = ctx.getBroadcastState(RULES);
+            rules.put(rule.ruleId, rule);
+            forget(rules);
+        }
+
+        /**
+         * Drops the rules that were replaced more than KEEP_MS before the newest one. It looks at the
+         * rules only, so every task drops the same ones, in whatever order they came.
+         */
+        private static void forget(BroadcastState<String, Rule> rules) throws Exception {
+            long newest = Long.MIN_VALUE;
+            for (Map.Entry<String, Rule> entry : rules.immutableEntries()) {
+                newest = Math.max(newest, entry.getValue().validFrom);
+            }
+            long oldestNeeded = Long.MIN_VALUE; // the rule that held KEEP_MS before the newest one
+            for (Map.Entry<String, Rule> entry : rules.immutableEntries()) {
+                long from = entry.getValue().validFrom;
+                if (from <= newest - KEEP_MS) {
+                    oldestNeeded = Math.max(oldestNeeded, from);
+                }
+            }
+            List<String> replaced = new ArrayList<>();
+            for (Map.Entry<String, Rule> entry : rules.immutableEntries()) {
+                if (entry.getValue().validFrom < oldestNeeded) {
+                    replaced.add(entry.getKey());
+                }
+            }
+            for (String id : replaced) {
+                rules.remove(id);
+            }
         }
 
         @Override

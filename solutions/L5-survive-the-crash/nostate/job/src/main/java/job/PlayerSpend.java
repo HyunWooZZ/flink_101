@@ -19,6 +19,15 @@ public class PlayerSpend {
         public String playerId;
         public long purchases;
         public long spend;
+
+        /** A row to send on, because the job goes on changing its own. */
+        Spend copy() {
+            Spend s = new Spend();
+            s.playerId = playerId;
+            s.purchases = purchases;
+            s.spend = spend;
+            return s;
+        }
     }
 
     public static void main(String[] argv) throws Exception {
@@ -53,7 +62,7 @@ public class PlayerSpend {
             total.playerId = e.playerId;
             total.purchases++;
             total.spend += e.amount;
-            out.collect(total);
+            out.collect(total.copy());
         }
     }
 }

@@ -32,10 +32,15 @@ public class FlaggedPurchases {
         StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
         env.enableCheckpointing(3_000);
         DataStream<GameEvent> events =
-                env.fromSource(Studio.events(args), WatermarkStrategy.noWatermarks(), "game events");
+                env.fromSource(Studio.events(args), WatermarkStrategy.noWatermarks(), "game events").uid("game-events");
         DataStream<Rule> rules =
-                env.fromSource(Studio.rules(args), WatermarkStrategy.noWatermarks(), "rules").setParallelism(1);
-        build(events, rules).sinkTo(Studio.sink(args, f -> f.eventId)).name("flagged purchases");
+                env.fromSource(Studio.rules(args), WatermarkStrategy.noWatermarks(), "rules")
+                        .setParallelism(1)
+                        .uid("rules");
+        build(events, rules)
+                .sinkTo(Studio.sink(args, f -> f.eventId))
+                .uid("flagged-purchases")
+                .name("flagged purchases");
         env.execute("flagged-purchases");
     }
 
@@ -44,6 +49,7 @@ public class FlaggedPurchases {
         return events.filter(e -> GameEvent.PURCHASE.equals(e.eventType))
                 .connect(rules.broadcast(RULES))
                 .process(new Judge())
+                .uid("judge")
                 .name("judge");
     }
 

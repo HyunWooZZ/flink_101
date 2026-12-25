@@ -49,8 +49,11 @@ public class MatchTiers {
         StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
         env.enableCheckpointing(5_000);
         DataStream<GameEvent> events =
-                env.fromSource(Studio.events(args), WatermarkStrategy.noWatermarks(), "game events");
-        build(events, args.getRequired("service")).sinkTo(Studio.sink(args, m -> m.eventId)).name("match tiers");
+                env.fromSource(Studio.events(args), WatermarkStrategy.noWatermarks(), "game events").uid("game-events");
+        build(events, args.getRequired("service"))
+                .sinkTo(Studio.sink(args, m -> m.eventId))
+                .uid("match-tiers")
+                .name("match tiers");
         env.execute("match-tiers");
     }
 
@@ -64,6 +67,7 @@ public class MatchTiers {
         // The timeout covers all attempts for one match.
         return AsyncDataStream.unorderedWaitWithRetry(
                         ends, new AskForTier(service), 60, TimeUnit.SECONDS, 200, again)
+                .uid("ask-for-tier")
                 .name("ask for tier");
     }
 
@@ -79,6 +83,13 @@ public class MatchTiers {
         @Override
         public void open(OpenContext ctx) {
             http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
+        }
+
+        @Override
+        public void close() {
+            if (http != null) {
+                http.shutdownNow(); // close() would wait for the answers that nobody needs any more
+            }
         }
 
         @Override
