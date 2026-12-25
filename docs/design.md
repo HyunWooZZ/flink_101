@@ -70,6 +70,7 @@ game servers (quest) ─▶ Kafka ─▶ the learner's job (Flink on k3s) ─▶
 | Targets that nothing reaches | with no checkpoint at all, "uploads at most 200 MB" held | ask for completed checkpoints as well |
 | A shortcut that the traffic allows | without `rebalance` and without `keyBy`, L1-2 counts right, because the topic is keyed by player | the unit tests are part of the grade |
 | Bosses that were passed before they began | several boss fights only repeated their mission under more failures, and its solution passed unchanged | every boss asks for one thing more, and `expect.txt` plays the mission's solution against it |
+| A topic that was deleted and still answered | right after a topic was created again, the broker once more described the old one. The referee read the results of the run before, and a right job failed | wait for the new topic's ID |
 | A trap that depends on the moment | two copies of a job with the same transaction prefix disturb each other only if they restart in the right order | not used: a quest must fail a wrong job every time |
 | Processing time in tests | when a test's input ends, windows by processing time do not fire | such a level (L13) has no unit test and is verified in the lab only |
 

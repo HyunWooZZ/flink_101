@@ -82,6 +82,10 @@ SELECT content, COUNT(*), SUM(record_count) FROM lake.studio.`players$all_files`
 | Debezium to Kafka, then to Iceberg | | | |
 | nightly export | | | |
 
+### 💀 L11-4 Crash in the snapshot
+
+If a single player differs in the end and everything else is right, play it again before you search your script. In about one of twenty plays in CI, a change that a player went through in the first second of the copy did not arrive in the table, with a script that was right in all the others. We have not found the cause.
+
 ## What changed since the book
 
 All of it. In 2019 the usual way was Debezium with Kafka Connect, and lakehouse tables with row-level updates were just beginning.
