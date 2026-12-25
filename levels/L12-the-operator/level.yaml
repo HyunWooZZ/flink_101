@@ -83,8 +83,8 @@ quests:
     title: Nobody wakes up
     points: 50
     goal: |
-      The JobManager of your application dies 20 seconds into the evening. Half a minute later the
-      next version is applied. Both times the job must go on from its state, and the counts must be
+      The JobManager of your application dies 20 seconds into the evening. Less than a minute later
+      the next version is applied. Both times the job must go on from its state, and the counts must be
       right.
     read: ["3. Upgrade modes", "5. High availability"]
     predict: ["L12-4 Prediction"]
@@ -106,7 +106,7 @@ quests:
     chaos:
       - at: 20s
         action: kill_app_jobmanager
-      - at: 60s
+      - at: 70s
         action: upgrade_deployment
     slos:
       - sli: missing_results

@@ -317,8 +317,10 @@ func TestHealthAddsUpLives(t *testing.T) {
 	h.observe("a", counts{completed: 3})
 	h.observe("a", counts{restarts: 1, restored: 1, completed: 5})
 	h.observe("a", counts{restored: 1, completed: 1}) // a new JobManager
-	h.observe("b", counts{restored: 1, completed: 2}) // an upgraded job
-	if got := h.total(); got != (counts{restarts: 1, restored: 3, completed: 8}) {
+	h.observe("b", counts{restored: 1})               // an upgraded job
+	h.observe("b@2", counts{restored: 1})             // which its JobManager lost before a checkpoint
+	h.observe("b@2", counts{restored: 1, completed: 2})
+	if got := h.total(); got != (counts{restarts: 1, restored: 4, completed: 8}) {
 		t.Errorf("got %+v", got)
 	}
 }

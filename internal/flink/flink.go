@@ -182,8 +182,11 @@ type Vertex struct {
 
 // Detail is a job's state and graph.
 type Detail struct {
-	State    string   `json:"state"`
-	Vertices []Vertex `json:"vertices"`
+	State string `json:"state"`
+	// StartTime is when this JobManager took the job over: another one after
+	// a JobManager crash, although the job keeps its ID.
+	StartTime int64    `json:"start-time"`
+	Vertices  []Vertex `json:"vertices"`
 }
 
 // Running reports whether every task of the job runs.
