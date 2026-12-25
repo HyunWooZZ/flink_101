@@ -41,7 +41,7 @@ up() {
     k3d cluster start "$CLUSTER" --wait
   fi
   wait_for_api
-  kubectl get namespace "$NS" >/dev/null 2>&1 || kubectl create namespace "$NS"
+  make_namespace
 
   kubectl_apply -f "$ROOT/k8s/rustfs.yaml" -f "$ROOT/k8s/kafka.yaml"
   echo "Waiting for storage and Kafka (the first start downloads images)..."
@@ -57,6 +57,20 @@ up() {
   wait_for_url http://localhost:30881/config
   echo "Flink is ready: http://localhost:30881"
   echo "Kafka is ready: localhost:30092 (for jobs: kafka:9092)"
+}
+
+# make_namespace creates the namespace. k3s can restart its API server once
+# more right after it was ready, so one refused connection means nothing.
+make_namespace() {
+  local attempt
+  for attempt in 1 2 3 4 5; do
+    kubectl get namespace "$NS" >/dev/null 2>&1 && return 0
+    kubectl create namespace "$NS" && return 0
+    echo "creating the namespace failed (attempt $attempt); waiting for the API server" >&2
+    sleep 3
+    wait_for_api
+  done
+  return 1
 }
 
 # kubectl_apply applies manifests, retrying while the API server settles.
