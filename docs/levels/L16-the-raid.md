@@ -54,6 +54,8 @@ levels/L16-the-raid/badges/
 
 Begin with a job that reads events and writes them out again, and see it run with `quest check L16-5`. Then add one part at a time.
 
+Two things that no question above would tell you. Write serializers and deserializers as classes: Flink asks them for their type when you submit the job, a lambda has none to show, and Flink refuses it (`InvalidTypesException`). And a unit test that builds the whole graph and calls `env.getStreamGraph()` finds that mistake and most others of its kind in seconds, without the lab.
+
 ### 3. What to write down
 
 - **Architecture**, one page: the jobs, what flows between them, the state and the guarantee of each.
