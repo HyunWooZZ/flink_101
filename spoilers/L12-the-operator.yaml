@@ -11,7 +11,7 @@ L12-1:
 L12-2:
   hints:
     - "Two parts are missing: something to go on from, and the wish to go on from it."
-    - "Without checkpoints there is no state to hand over; the options are the ones you know from L5, now in flinkConfiguration. For the wish, read about upgradeMode. https://nightlies.apache.org/flink/flink-kubernetes-operator-docs-main/docs/custom-resource/job-management/"
+    - "Without checkpoints there is no state to hand over; the options are the ones you know from L5, now in flinkConfiguration. For the wish, read about upgradeMode. https://nightlies.apache.org/flink/flink-kubernetes-operator-docs-release-1.16/docs/managing/job-management/"
     - "In flinkConfiguration: execution.checkpointing.interval, execution.checkpointing.dir, and execution.checkpointing.savepoint-dir (both below s3://flink). In job: upgradeMode: savepoint."
   review: |
     The operator does what you did by hand in L7: stop with a savepoint, start the new version from

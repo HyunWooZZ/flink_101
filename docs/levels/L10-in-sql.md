@@ -45,6 +45,8 @@ The planner recognizes exactly this shape. An order that can tie is not an order
 
 `EXPLAIN` in front of a query prints the plan: sources with pushed-down filters, a local and a global aggregation, the exchange between them. It becomes an ordinary job graph. You cannot set `uid`s, so a changed query may not find its old state; `COMPILE PLAN` pins a plan for upgrades.
 
+What L5 said holds here too: without checkpoints a crash loses the state, and `upsert-kafka` writes at least once only with them. A script asks for them with `SET 'execution.checkpointing.interval'`.
+
 ### 5. Joining with a table that changes
 
 | | Answers with | Remembers |
@@ -55,9 +57,11 @@ The planner recognizes exactly this shape. An order that can tie is not an order
 
 For the second one, `b` needs a primary key and a watermark: it is a **versioned table**.
 
+All three drop a row of `a` that finds no partner. `LEFT JOIN` keeps it, with `NULL`s: a purchase of a player without a profile is still a purchase.
+
 ### 6. A table that is silent
 
-A temporal join emits a row when **both** watermarks have passed its time: only then can no older version of the other side come. A table of profiles is silent most of the day, so its watermark stands still, and the join holds everything back. `table.exec.source.idle-timeout` marks a silent source as idle, like `withIdleness` in L2. The price is the same as there: a change that arrives late, after its own time, is not seen by the purchases before it.
+A temporal join emits a row when **both** watermarks have passed its time: only then can no older version of the other side come. A table of profiles is silent most of the day, so its watermark stands still, and the join holds everything back. `'scan.watermark.idle-timeout'` in a table's options marks its silent partitions as idle, like `withIdleness` in L2. (`SET 'table.exec.source.idle-timeout'` does it for every table of the job, also for those that should be more patient.) The price is the same as there: a change that arrives late, after its own time, is not seen by the purchases before it.
 
 ## Quests
 

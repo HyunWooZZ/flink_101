@@ -30,7 +30,7 @@ The sink writes files all the time and commits them when a checkpoint is complet
 
 ### 4. What stays behind
 
-Every commit leaves data files, delete files, and a snapshot. A commit every ten seconds is 8,640 snapshots a day, and readers must merge more and more small files. Somebody has to rewrite files and expire snapshots; Iceberg's Flink module can do it in the same job (table maintenance), or a separate job does.
+Every commit leaves data files, delete files, and a snapshot. A commit every ten seconds is 8,640 snapshots a day, and readers must merge more and more small files. Somebody has to rewrite files and expire snapshots; Iceberg's Flink module can do it in the same job (table maintenance), or a separate job does. Whoever does it must keep the newest snapshot that the job wrote: there the job finds which checkpoint it committed last.
 
 ### 5. One reader, two tables
 
