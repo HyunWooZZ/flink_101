@@ -65,6 +65,11 @@ quests:
         target: 0
         unit: events
         why: The readers count, and count on this topic being clean.
+      - sli: completed_checkpoints
+        op: ">="
+        target: 5
+        unit: checkpoints
+        why: The size of the state is read from the checkpoints, and a job without them has none to come back to.
       - sli: state_mb
         op: "<="
         target: 0.7
