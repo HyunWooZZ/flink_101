@@ -1,8 +1,8 @@
 # L7 · Ship It
 
-> 📖 Read first: *Stream Processing with Apache Flink*, chapter 7, "Evolving Stateful Applications", and chapter 10, "Managing Savepoints", then Flink's [Savepoints](https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/ops/state/savepoints/)
-> 🎯 Quests: L7-1 🟢 · L7-2 🔵 · L7-3 🗺️ · L7-4 💀 · L7-5 🧠 · L7-6 🔵
-> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
+> 📖 Read first: *Stream Processing with Apache Flink*, chapter 7, "Evolving Stateful Applications", and chapter 10, "Managing Savepoints", then Flink's [Savepoints](https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/ops/state/savepoints/)<br>
+> 🎯 Quests: [L7-1](../quests/L7-1.md) 🟢 · [L7-2](../quests/L7-2.md) 🔵 · [L7-3](../quests/L7-3.md) 🗺️ · [L7-4](../quests/L7-4.md) 💀 · [L7-5](../quests/L7-5.md) 🧠 · [L7-6](../quests/L7-6.md) 🔵<br>
+> ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -14,15 +14,23 @@ The community team wants one more column: when was this player last seen? It is 
 
 A savepoint is a checkpoint that you take on purpose. `stop` with a savepoint takes one, lets the sinks commit, and ends the job; nothing is processed after it. A new job, or a new version, starts from its path and goes on with the same state and the same offsets.
 
-```
-version 1 ──────────▶ stop with savepoint ──▶ s3://flink/savepoints/savepoint-1a2b...
-                                                       │
-                                   version 2 ◀─────────┘ reads on from the same offsets
-```
+![Two upgrades. A job that is just replaced starts with an empty state; one that is stopped with a savepoint goes on with the same state and offsets.](../figures/l7-savepoint.svg)
+
+1. Version 1 is killed and version 2 started. It knows nothing of what version 1 had counted.
+2. Version 1 is told to stop with a savepoint. It processes nothing after it.
+3. The savepoint holds the state and the offsets, for example at `s3://flink/savepoints/savepoint-1a2b...`.
+4. Version 2 starts from that path and goes on where version 1 has stopped.
 
 ### 2. Who is who: operator IDs
 
 A savepoint is a map from **operator IDs** to state. When a job starts from it, each operator looks up its own ID. You choose the ID with `.uid("...")`. Without it, Flink computes one from the shape of the graph, and any change of the graph can change it.
+
+![A savepoint and a new version in two cases. An ID that Flink computed is another one after a change of the graph; an ID you chose is the same.](../figures/l7-uid.svg)
+
+1. Without a `uid`, Flink computes an ID from the shape of the graph.
+2. The new version has one more operator, and the computed ID is another one. The state in the savepoint belongs to nobody.
+3. With `.uid("totals")`, the savepoint has the state under that name.
+4. The new version asks for the same name and finds its state.
 
 If there is state for an ID that the new job does not have, Flink refuses to start. That is a feature: the alternative is losing it without a word.
 
@@ -126,6 +134,8 @@ The tests cannot see the release itself: they know only version 2. That is the p
 - The DataSet API was the book's way to process a bounded input. It is gone: the DataStream API runs in both modes.
 
 ## Why this way? / Other options
+
+> 🚧 **Spoilers.** This section explains choices behind the quests. Read it after you pass them, and compare it with yours.
 
 **No uid in production?** Read the generated IDs from the savepoint or the logs and pin them with `setUidHash`. Then add proper ones with the next release.
 

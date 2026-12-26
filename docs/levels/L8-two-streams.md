@@ -1,8 +1,8 @@
 # L8 · Two Streams
 
-> 📖 Read first: *Stream Processing with Apache Flink*, chapter 6, "Joining Streams on Time", and chapter 7, "Using Connected Broadcast State", then Flink's [Joining](https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/dev/datastream/operators/joining/) and [The broadcast state pattern](https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/dev/datastream/fault-tolerance/broadcast_state/)
-> 🎯 Quests: L8-1 🟢 · L8-2 🔵 · L8-3 🗺️ · L8-4 💀 · L8-5 🧠 · L8-6 🔵
-> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
+> 📖 Read first: *Stream Processing with Apache Flink*, chapter 6, "Joining Streams on Time", and chapter 7, "Using Connected Broadcast State", then Flink's [Joining](https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/dev/datastream/operators/joining/) and [The broadcast state pattern](https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/dev/datastream/fault-tolerance/broadcast_state/)<br>
+> 🎯 Quests: [L8-1](../quests/L8-1.md) 🟢 · [L8-2](../quests/L8-2.md) 🔵 · [L8-3](../quests/L8-3.md) 🗺️ · [L8-4](../quests/L8-4.md) 💀 · [L8-5](../quests/L8-5.md) 🧠 · [L8-6](../quests/L8-6.md) 🔵<br>
+> ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -32,6 +32,13 @@ left.time + lower  <=  right.time  <=  left.time + upper
 
 A pair is emitted as soon as both are there. An event leaves the state when the watermark says that no partner can come. A longer interval keeps more, for longer.
 
+![A timeline of a left event that is remembered until the upper bound of its interval. A right event within the interval makes a pair, a later one does not.](../figures/l8-interval.svg)
+
+1. A left event arrives and is remembered.
+2. A right event within the interval arrives. The pair is emitted at once.
+3. The watermark says that no partner can come any more. The left event leaves the state.
+4. A right event whose time is after the upper bound finds nobody.
+
 ### 3. Broadcast state
 
 `rules.broadcast(descriptor)` sends every rule to **every** task. Connected with the main stream, the function gets two methods:
@@ -46,6 +53,13 @@ Nothing leaves it by itself. If you remove old entries, decide by the broadcast 
 ### 4. Rules have a time, too
 
 Two tasks receive the same rule at slightly different moments, and a crash moves those moments again. If a rule counts "from when it arrives", the same purchase is judged differently on different days. Give the rule a **time of its own** (`validFrom`), publish it a little before, and judge each event by the rule that held at the event's time. Then the answer depends on the data and not on the network.
+
+![A timeline of two tasks that receive a new rule at different moments. A purchase in between is judged by the old rule in one task and by the new one in the other.](../figures/l8-rule-time.svg)
+
+1. Task 0 receives the new rule.
+2. Task 1 receives it a little later.
+3. A purchase in between is judged by the task's own moment: by the new rule here, by the old one there.
+4. With a time of its own, the rule says from when it holds. Every task gives the same answer.
 
 ### 5. Two keyed streams and your own state
 
@@ -105,6 +119,8 @@ make test L=L8
 - Flink 2.x SQL has **delta joins** and **multi-way joins**, which cut the state of regular joins by looking the other side up in a store or by sharing it.
 
 ## Why this way? / Other options
+
+> 🚧 **Spoilers.** This section explains choices behind the quests. Read it after you pass them, and compare it with yours.
 
 **The six questions:** 1 is an interval join. 2 is keyed state with the newest player record (L8-6), or a temporal join in SQL (L10). 3 is a window join, or better one aggregation over both. 4 is broadcast state. 5 is a process function with a timer, because no join reports what did not come (`LEFT` interval joins in SQL do). 6 needs a regular join and its unlimited state, so ask first whether "however late" is really meant.
 

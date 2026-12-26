@@ -1,8 +1,8 @@
 # L3 · Sessions and Stragglers
 
-> 📖 Read first: *Stream Processing with Apache Flink*, chapter 6, "Window Operators" and "Handling Late Data", then Flink's [Windows](https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/dev/datastream/operators/windows/)
-> 🎯 Quests: L3-1 🟢 · L3-2 🔵 · L3-3 🗺️ · L3-4 💀 · L3-5 🧠
-> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
+> 📖 Read first: *Stream Processing with Apache Flink*, chapter 6, "Window Operators" and "Handling Late Data", then Flink's [Windows](https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/dev/datastream/operators/windows/)<br>
+> 🎯 Quests: [L3-1](../quests/L3-1.md) 🟢 · [L3-2](../quests/L3-2.md) 🔵 · [L3-3](../quests/L3-3.md) 🗺️ · [L3-4](../quests/L3-4.md) 💀 · [L3-5](../quests/L3-5.md) 🧠<br>
+> ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -14,10 +14,12 @@ Game design asks a simple question: how long do people play? The first answer, "
 
 Tumbling and sliding windows are laid over time, the same for everybody. A **session window** belongs to one key and ends after a pause. For one player with events at these seconds, and a gap of 15:
 
-```
-events     0  5    12                          40    47                   70
-sessions   [0 ............ 27)                 [40 ........ 62)           [70 ... 85)
-```
+![A timeline of one player's events at seconds 0, 5, 12, 40, 47, and 70, and the three sessions they make. A late event at second 30 makes the second session longer.](../figures/l3-sessions.svg)
+
+1. The events at 0, 5, and 12 are one session. It ends 15 seconds after the last one, at 27.
+2. The event at 40 opens a new session, and 47 makes it longer. The event at 70 opens a third.
+3. An event of second 30 arrives late.
+4. Its window goes from 30 to 45 and touches the session that begins at 40. The two become one, from 30 to 62.
 
 Flink builds sessions by merging: each event opens a window from its time to its time plus the gap, and windows that touch become one.
 
@@ -37,12 +39,13 @@ Prefer `aggregate` when a few numbers are enough: `process` alone keeps every ev
 
 The watermark's bound (L2) decides when a window fires **first**. `allowedLateness` decides how long the window stays **after** that. While it stays, every late event makes it fire again with the corrected result. An event that comes after that is dropped, or goes to a side output.
 
-```
-window end       +2 s                                   +2 s +40 s
-    │              │  each late event: fires again          │
-    └── waiting ───┴───────────── still there ──────────────┴── gone
-                 fires
-```
+![A timeline of one window. It fires when the watermark passes its end, fires again for a late event during the allowed lateness, and is gone after that.](../figures/l3-lateness.svg)
+
+1. The watermark passes the end of the window. It fires for the first time.
+2. A late event arrives while the window is still there.
+3. The window fires again, with the corrected result.
+4. The allowed lateness is over, and the window's state is deleted.
+5. An event that comes now finds no window.
 
 ### 4. Three things to do with a late event
 
@@ -100,6 +103,8 @@ make test L=L3
 - Asynchronous state in Flink 2.x makes big windows on remote storage practical (L14).
 
 ## Why this way? / Other options
+
+> 🚧 **Spoilers.** This section explains choices behind the quests. Read it after you pass them, and compare it with yours.
 
 **What does lateness cost?** Every window's state for that much longer, and one more output record per late event. Its state goes when the watermark passes the window's end plus the lateness.
 

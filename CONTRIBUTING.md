@@ -10,6 +10,7 @@ This page is for people who build Flink Quest. Learners do not need it.
 | `levels/<level>/<program>/` | a starter job: a Gradle subproject with one jar |
 | `levels/<level>/NOTES.md` | the questions learners answer |
 | `docs/levels/<level>.md` | the guide |
+| `docs/quests/<quest>.md` | the quest's web page, made from the files above: never edit it |
 | `spoilers/<level>.yaml` | hints and reviews |
 | `solutions/<level>/` on the branch `solutions` | `final`, wrong variants, and `expect.txt` |
 
@@ -20,6 +21,19 @@ This page is for people who build Flink Quest. Learners do not need it.
 **A boss asks for something new.** If it plays the same job as the mission, the mission's solution is one of its wrong variants in `expect.txt`.
 
 **Notes get a review.** Tutorials, explorations, and quizzes cannot be graded, so `spoilers/` says what learners could have found. An exploration that compares runs names them under `compare:`, and quest checks that they were played.
+
+## Pages and pictures
+
+Every quest has a web page, and `quest show` is its short version. A new page needs a line in `mkdocs.yml`.
+
+**Pictures.** `docs/figures/*.go` draws two kinds: **order** (`New`, one row per actor, time from left to right) and **structure** (`NewMap`, one row per place or case). Red is where it goes wrong. Put a picture into the guide with an alternative text and a numbered list right below it, one item per number. A quest's page shows the pictures of the sections in its `read` list; a section that no quest reads names one with `<!-- pictures for L4-2 -->` below its heading. A picture shows the problem and the mechanism, never a quest's solution.
+
+```bash
+go test ./docs/figures -update                                 # draw the .svg files again
+go test ./internal/quest -run TestQuestPages -update           # write docs/quests again
+```
+
+The tests check that nothing in a picture overlaps, that pages and pictures are current, and that a page gives away no hint. On the site, `docs/assets/pictures.js` enlarges a picture on a click and gives it the colors of the light/dark button.
 
 ## Is it fair?
 

@@ -25,6 +25,16 @@ theme:
         icon: material/weather-sunny
         name: Switch to light mode
 
+extra_css: [assets/pictures.css]
+extra_javascript: [assets/pictures.js]
+
+hooks: [docs/hooks.py]
+
+# The drawing code lives next to the pictures it makes.
+exclude_docs: |
+  *.go
+  *.py
+
 # With --strict, a page missing from nav or a link to a missing heading fails.
 validation:
   nav:
@@ -48,26 +58,123 @@ nav:
   - Home: index.md
   - How grading works: slo.md
   - "Act 1: Time":
-      - levels/L1-first-job.md
-      - levels/L2-the-quiet-region.md
-      - levels/L3-sessions-and-stragglers.md
+      - "L1 First Job":
+          - Guide: levels/L1-first-job.md
+          - quests/L1-1.md
+          - quests/L1-2.md
+          - quests/L1-3.md
+          - quests/L1-4.md
+      - "L2 The Quiet Region":
+          - Guide: levels/L2-the-quiet-region.md
+          - quests/L2-1.md
+          - quests/L2-2.md
+          - quests/L2-3.md
+          - quests/L2-4.md
+          - quests/L2-5.md
+      - "L3 Sessions and Stragglers":
+          - Guide: levels/L3-sessions-and-stragglers.md
+          - quests/L3-1.md
+          - quests/L3-2.md
+          - quests/L3-3.md
+          - quests/L3-4.md
+          - quests/L3-5.md
   - "Act 2: State":
-      - levels/L4-twice-and-never.md
-      - levels/L5-survive-the-crash.md
-      - levels/L6-one-receipt.md
-      - levels/L7-ship-it.md
+      - "L4 Twice and Never":
+          - Guide: levels/L4-twice-and-never.md
+          - quests/L4-1.md
+          - quests/L4-2.md
+          - quests/L4-3.md
+          - quests/L4-4.md
+          - quests/L4-5.md
+      - "L5 Survive the Crash":
+          - Guide: levels/L5-survive-the-crash.md
+          - quests/L5-1.md
+          - quests/L5-2.md
+          - quests/L5-3.md
+          - quests/L5-4.md
+          - quests/L5-5.md
+      - "L6 One Receipt":
+          - Guide: levels/L6-one-receipt.md
+          - quests/L6-1.md
+          - quests/L6-2.md
+          - quests/L6-3.md
+          - quests/L6-4.md
+          - quests/L6-5.md
+      - "L7 Ship It":
+          - Guide: levels/L7-ship-it.md
+          - quests/L7-1.md
+          - quests/L7-2.md
+          - quests/L7-3.md
+          - quests/L7-4.md
+          - quests/L7-5.md
+          - quests/L7-6.md
   - "Act 3: Bringing data together":
-      - levels/L8-two-streams.md
-      - levels/L9-ask-outside.md
-      - levels/L10-in-sql.md
-      - levels/L11-follow-the-table.md
+      - "L8 Two Streams":
+          - Guide: levels/L8-two-streams.md
+          - quests/L8-1.md
+          - quests/L8-2.md
+          - quests/L8-3.md
+          - quests/L8-4.md
+          - quests/L8-5.md
+          - quests/L8-6.md
+      - "L9 Ask Outside":
+          - Guide: levels/L9-ask-outside.md
+          - quests/L9-1.md
+          - quests/L9-2.md
+          - quests/L9-3.md
+          - quests/L9-4.md
+          - quests/L9-5.md
+      - "L10 In SQL":
+          - Guide: levels/L10-in-sql.md
+          - quests/L10-1.md
+          - quests/L10-2.md
+          - quests/L10-3.md
+          - quests/L10-4.md
+          - quests/L10-5.md
+      - "L11 Follow the Table":
+          - Guide: levels/L11-follow-the-table.md
+          - quests/L11-1.md
+          - quests/L11-2.md
+          - quests/L11-3.md
+          - quests/L11-4.md
+          - quests/L11-5.md
   - "Act 4: Running it":
-      - levels/L12-the-operator.md
-      - levels/L13-the-hot-player.md
-      - levels/L14-too-big-for-memory.md
-      - levels/L15-three-times-the-traffic.md
+      - "L12 The Operator":
+          - Guide: levels/L12-the-operator.md
+          - quests/L12-1.md
+          - quests/L12-2.md
+          - quests/L12-3.md
+          - quests/L12-4.md
+          - quests/L12-5.md
+      - "L13 The Hot Player":
+          - Guide: levels/L13-the-hot-player.md
+          - quests/L13-1.md
+          - quests/L13-2.md
+          - quests/L13-3.md
+          - quests/L13-4.md
+          - quests/L13-5.md
+      - "L14 Too Big for Memory":
+          - Guide: levels/L14-too-big-for-memory.md
+          - quests/L14-1.md
+          - quests/L14-2.md
+          - quests/L14-3.md
+          - quests/L14-4.md
+          - quests/L14-5.md
+      - "L15 Three Times the Traffic":
+          - Guide: levels/L15-three-times-the-traffic.md
+          - quests/L15-1.md
+          - quests/L15-2.md
+          - quests/L15-3.md
+          - quests/L15-4.md
+          - quests/L15-5.md
   - Final raid:
-      - levels/L16-the-raid.md
+      - "L16 The Raid":
+          - Guide: levels/L16-the-raid.md
+          - quests/L16-5.md
+          - quests/L16-1.md
+          - quests/L16-2.md
+          - quests/L16-3.md
+          - quests/L16-4.md
   - Level map: curriculum.md
   - Design: design.md
   - 한국어:
