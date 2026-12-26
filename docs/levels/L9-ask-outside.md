@@ -1,8 +1,8 @@
 # L9 · Ask Outside
 
-> 📖 Read first: *Stream Processing with Apache Flink*, chapter 8, "Asynchronously Accessing External Systems", then Flink's [Async I/O](https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/dev/datastream/operators/asyncio/)
-> 🎯 Quests: L9-1 🟢 · L9-2 🔵 · L9-3 🗺️ · L9-4 💀 · L9-5 🧠
-> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
+> 📖 Read first: *Stream Processing with Apache Flink*, chapter 8, "Asynchronously Accessing External Systems", then Flink's [Async I/O](https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/dev/datastream/operators/asyncio/)<br>
+> 🎯 Quests: [L9-1](../quests/L9-1.md) 🟢 · [L9-2](../quests/L9-2.md) 🔵 · [L9-3](../quests/L9-3.md) 🗺️ · [L9-4](../quests/L9-4.md) 💀 · [L9-5](../quests/L9-5.md) 🧠<br>
+> ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -22,6 +22,12 @@ requests in flight = rate × latency        160/s × 0.05 s = 8
 
 In the web UI, the asking box is 100% busy (waiting inside your function counts as busy), and the boxes before it are **backpressured**: their output buffers are full, so they stop too, back to the source.
 
+![One task that waits for each answer handles three records in the time in which async I/O with three requests on their way handles more than six.](../figures/l9-in-flight.svg)
+
+1. One record at a time: the task waits for each answer before it asks again.
+2. Three requests are on their way at once.
+3. As soon as one answer is there, the next request goes out.
+
 ### 2. Async I/O
 
 `AsyncDataStream` puts an operator around an `AsyncFunction`. `asyncInvoke` starts a request and returns at once; a callback completes the `ResultFuture` later. Two numbers bound it:
@@ -34,6 +40,12 @@ The client must be asynchronous itself. A blocking call inside `asyncInvoke` blo
 ### 3. Order and time
 
 `unorderedWait` emits answers as they come; `orderedWait` keeps the order of the records, so one slow answer holds back the ones behind it. In event time, unordered still never lets a record overtake a watermark.
+
+![A timeline of three answers, of which the first request's is slow. orderedWait holds the others back until it is there; unorderedWait emits them as they come.](../figures/l9-order.svg)
+
+1. The answer to request 2 is there first.
+2. Then the one to request 3.
+3. The answer to request 1 is slow. In order, the other two have to wait for it. Unordered, they left long ago, but no record overtakes a watermark.
 
 ### 4. When the service fails
 
@@ -86,6 +98,8 @@ The tests start a small service of their own.
 - Java's own `HttpClient` is asynchronous. The book needed a library.
 
 ## Why this way? / Other options
+
+> 🚧 **Spoilers.** This section explains choices behind the quests. Read it after you pass them, and compare it with yours.
 
 **Why not parallelism 50?** Each parallel instance costs a thread, network buffers, and a share of a slot, only to wait. Use parallelism for work and asynchrony for waiting.
 

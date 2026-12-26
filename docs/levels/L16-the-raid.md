@@ -1,8 +1,8 @@
 # L16 · The Raid
 
-> 📖 No new chapters. Open the guides of L2 to L6, L9, L13, and L15 again if you need them.
-> 🎯 Quests: L16-5 🔵 · L16-1 💀 · L16-2 💀 · L16-3 💀 · L16-4 🗺️
-> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
+> 📖 No new chapters. Open the guides of L2 to L6, L9, L13, and L15 again if you need them.<br>
+> 🎯 Quests: [L16-5](../quests/L16-5.md) 🔵 · [L16-1](../quests/L16-1.md) 💀 · [L16-2](../quests/L16-2.md) 💀 · [L16-3](../quests/L16-3.md) 💀 · [L16-4](../quests/L16-4.md) 🗺️<br>
+> ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -73,6 +73,8 @@ Two things that no question above would tell you. Write serializers and deserial
 ```
 
 ## Why this way? / Other options
+
+> 🚧 **Spoilers.** This section explains choices behind the quests. Read it after you pass them, and compare it with yours.
 
 **Why no combined job?** One job that does everything would share one fate. Three small ones fail, scale, and are released on their own, at the price of reading the topic three times. That is what topics are for.
 

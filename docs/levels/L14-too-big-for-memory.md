@@ -1,8 +1,8 @@
 # L14 · Too Big for Memory
 
-> 📖 Read first: *Stream Processing with Apache Flink*, chapter 7, "Performance and Robustness of Stateful Applications", then Flink's [State backends](https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/ops/state/state_backends/) and [Large state tuning](https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/ops/state/large_state_tuning/)
-> 🎯 Quests: L14-1 🟢 · L14-2 🔵 · L14-3 🗺️ · L14-4 💀 · L14-5 🧠
-> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
+> 📖 Read first: *Stream Processing with Apache Flink*, chapter 7, "Performance and Robustness of Stateful Applications", then Flink's [State backends](https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/ops/state/state_backends/) and [Large state tuning](https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/ops/state/large_state_tuning/)<br>
+> 🎯 Quests: [L14-1](../quests/L14-1.md) 🟢 · [L14-2](../quests/L14-2.md) 🔵 · [L14-3](../quests/L14-3.md) 🗺️ · [L14-4](../quests/L14-4.md) 💀 · [L14-5](../quests/L14-5.md) 🧠<br>
+> ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -37,6 +37,12 @@ The choice is configuration. The job's code is the same, and a canonical savepoi
 
 RocksDB writes sorted files and never changes them; it only merges old ones into new ones from time to time. So a checkpoint can be a list of files, and only files that the bucket does not have yet need to be uploaded. That is `execution.checkpointing.incremental`. The state is 1.1 GB, and a checkpoint uploads a few dozen megabytes. When RocksDB merges, one is bigger for a moment: in the lab, between 3 and 270 MB.
 
+![What a checkpoint uploads. A complete one uploads four files, an incremental one only the new file, and after a merge one big file.](../figures/l14-incremental.svg)
+
+1. A complete checkpoint uploads all of the state, every time.
+2. An incremental one names the files that are in the bucket already, and uploads only the new one.
+3. RocksDB has merged old files into a new one, which the bucket does not have yet.
+
 ### 4. State that lives elsewhere
 
 With ForSt, the state's home is object storage, and the machine's disk is only a cache. A job can start before its state is "there", checkpoints cost almost nothing, and the disk no longer limits the size. The price is latency for everything that is not in the cache, and Flink 2.x hides much of it with asynchronous state access, which SQL jobs use already.
@@ -45,10 +51,12 @@ With ForSt, the state's home is object storage, and the machine's disk is only a
 
 An outage has parts, and only some grow with the state:
 
-```
-notice the crash ─▶ new TaskManager ─▶ download the state ─▶ read again since the checkpoint
-   seconds              seconds           grows with size          grows with the interval
-```
+![A timeline of two outages. Noticing the crash and getting a new machine take the same time; downloading the state takes much longer with a lot of state.](../figures/l14-recovery.svg)
+
+1. Flink has to notice the crash. That takes seconds, whatever the state is.
+2. A new TaskManager takes seconds, too.
+3. The state is downloaded. This part grows with its size.
+4. The job reads again what came since the checkpoint. This part grows with the interval, and with everything before it.
 
 ## Quests
 
@@ -82,6 +90,8 @@ For ForSt, set `state.backend.type: forst`. For HashMap, lower `HISTORY_BYTES` t
 - Changelog-based checkpoints and file merging make checkpoints of big states faster and their files fewer.
 
 ## Why this way? / Other options
+
+> 🚧 **Spoilers.** This section explains choices behind the quests. Read it after you pass them, and compare it with yours.
 
 **Why RocksDB, if it is slower?** Because the state fits, garbage collection does not suffer from it, and checkpoints are incremental. Use HashMap for small state that must be very fast.
 

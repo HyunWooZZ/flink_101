@@ -1,8 +1,8 @@
 # L10 · In SQL
 
-> 📖 The book is about the DataStream API. For this level, read Flink's [Dynamic tables](https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/dev/table/concepts/dynamic_tables/), [Window table functions](https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/dev/table/sql/queries/window-tvf/), and [Joins](https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/dev/table/sql/queries/joins/)
-> 🎯 Quests: L10-1 🟢 · L10-2 🔵 · L10-3 🗺️ · L10-4 💀 · L10-5 🧠
-> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
+> 📖 The book is about the DataStream API. For this level, read Flink's [Dynamic tables](https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/dev/table/concepts/dynamic_tables/), [Window table functions](https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/dev/table/sql/queries/window-tvf/), and [Joins](https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/dev/table/sql/queries/joins/)<br>
+> 🎯 Quests: [L10-1](../quests/L10-1.md) 🟢 · [L10-2](../quests/L10-2.md) 🔵 · [L10-3](../quests/L10-3.md) 🗺️ · [L10-4](../quests/L10-4.md) 💀 · [L10-5](../quests/L10-5.md) 🧠<br>
+> ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -23,6 +23,12 @@ A topic of events is a table that only grows. A query on it is never finished; i
 | `-D` | the row is gone |
 
 A sink must understand what it gets. A plain Kafka topic takes only `+I`. `upsert-kafka` has a primary key: the newest record of a key is the row.
+
+![A query that changes the row of the player Fox from 1 to 2. A sink with a key keeps the newest row; a plain topic cannot take an old row back.](../figures/l10-changes.svg)
+
+1. The result of the query changes. Flink takes the old row back and sends the new one.
+2. A sink with a primary key understands that: one row for Fox, the newest.
+3. A plain topic only takes new rows. Flink refuses the query before it runs.
 
 ### 2. Windows are table functions
 
@@ -57,11 +63,25 @@ What L5 said holds here too: without checkpoints a crash loses the state, and `u
 
 For the second one, `b` needs a primary key and a watermark: it is a **versioned table**.
 
+![A timeline of a purchase and a profile that changes from silver to gold later. The regular join corrects the purchase to gold; the temporal join keeps silver.](../figures/l10-temporal.svg)
+
+1. The player becomes gold, after the purchase.
+2. The purchase p8 is made while the player is silver.
+3. A regular join corrects the earlier result: p8 is gold now.
+4. A temporal join answers with the row that was valid at the time of p8, for good.
+
 All three drop a row of `a` that finds no partner. `LEFT JOIN` keeps it, with `NULL`s: a purchase of a player without a profile is still a purchase.
 
 ### 6. A table that is silent
 
 A temporal join emits a row when **both** watermarks have passed its time: only then can no older version of the other side come. A table of profiles is silent most of the day, so its watermark stands still, and the join holds everything back. `'scan.watermark.idle-timeout'` in a table's options marks its silent partitions as idle, like `withIdleness` in L2. (`SET 'table.exec.source.idle-timeout'` does it for every table of the job, also for those that should be more patient.) The price is the same as there: a change that arrives late, after its own time, is not seen by the purchases before it.
+
+![A timeline of a purchase stream and a silent profile table. The join holds every row back until the profile table is marked as idle.](../figures/l10-silent.svg)
+
+1. Nobody changes a profile, so the watermark of the profiles stands still.
+2. The join has to wait: an older version could still come.
+3. After the idle timeout, the silent partitions no longer count.
+4. The join goes on with the watermark of the purchases.
 
 ## Quests
 
@@ -89,6 +109,8 @@ In `make flink-sql`, create both tables of `leaderboard.sql`, and put `EXPLAIN` 
 - Flink 2.x adds **process table functions** (your own state and timers inside SQL), **materialized tables** that keep themselves fresh, and delta joins.
 
 ## Why this way? / Other options
+
+> 🚧 **Spoilers.** This section explains choices behind the quests. Read it after you pass them, and compare it with yours.
 
 **Which queries change their mind?** Aggregations and top N without a window, and plain joins. They need a sink with a key. Windows, interval joins, and temporal joins emit a row once.
 

@@ -18,9 +18,8 @@ import (
 // (traffic, SLOs, where the TODOs are) is, so it cannot drift from what
 // `quest check` plays and grades.
 
-// guides is where the guides can be read: GitHub renders them, headings and
-// all. (docs.yml can publish them as a site too.)
-const guides = "https://github.com/HyunWooZZ/flink_101/blob/main/"
+// guideSite is where the docs workflow publishes docs/ (mkdocs.yml, site_url).
+const guideSite = "https://hyunwoozz.github.io/flink_101/"
 
 // Icons mark quest types in `quest status` and `quest show`.
 var Icons = map[string]string{"tutorial": "🟢", "mission": "🔵", "boss": "💀", "quiz": "🧠", "exploration": "🗺️"}
@@ -173,9 +172,11 @@ func Brief(root string, l *Level, q *Quest, rec *QuestRecord, full bool) (string
 		case actPredict:
 			inNotes(string(a), q.Predict)
 		case actRead:
-			next("%s", a)
-			for _, h := range q.Read {
-				fmt.Fprintf(&b, "      %s\n         %s\n", h, guideURL(l.Guide, h))
+			next("%s %s", a, pageURL(q.ID))
+			if full {
+				for _, h := range q.Read {
+					fmt.Fprintf(&b, "      %s\n         %s\n", h, guideURL(l.Guide, h))
+				}
 			}
 		case actSteps:
 			next("%s", a)
@@ -246,12 +247,12 @@ type act string
 
 const (
 	actAnswer   act = "Answer before you read anything"
-	actRead     act = "Read in the guide"
+	actRead     act = "Read"
 	actPredict  act = "Predict"
 	actSteps    act = "Change your code, one step at a time"
 	actChange   act = "Change your code"
 	actNew      act = "Write the whole job; quest builds what is in this new directory"
-	actCommands act = "Run the guide's commands and watch what happens"
+	actCommands act = "Run the page's commands and watch what happens"
 	actPlay     act = "Play the runs to compare"
 	actWrite    act = "Write"
 	actCheck    act = "Check"
@@ -569,6 +570,9 @@ func number(v float64) string {
 	return strconv.FormatFloat(v, 'g', 4, 64)
 }
 
+// pageURL is the published web page of a quest.
+func pageURL(id string) string { return guideSite + "quests/" + id + "/" }
+
 func percent(ratio float64) string { return strconv.FormatFloat(ratio*100, 'g', 4, 64) + "%" }
 
 func thousands(n int64) string {
@@ -583,9 +587,9 @@ var notSlug = regexp.MustCompile(`[^\w\s-]`)
 var slugSpace = regexp.MustCompile(`[-\s]+`)
 
 // guideURL is the published page of a guide, at a heading if one is given
-// (with the anchor GitHub, and MkDocs, make from it).
+// (with the anchor MkDocs makes from it).
 func guideURL(guide, heading string) string {
-	u := guides + guide
+	u := guideSite + strings.TrimSuffix(strings.TrimPrefix(guide, "docs/"), ".md") + "/"
 	if heading == "" {
 		return u
 	}

@@ -1,8 +1,8 @@
 # L6 · One Receipt
 
-> 📖 Read first: *Stream Processing with Apache Flink*, chapter 8, "Application Consistency Guarantees" and "Transactional Writes", then Flink's [Kafka connector: fault tolerance](https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/connectors/datastream/kafka/#fault-tolerance)
-> 🎯 Quests: L6-1 🟢 · L6-2 🔵 · L6-3 🗺️ · L6-4 💀 · L6-5 🧠
-> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
+> 📖 Read first: *Stream Processing with Apache Flink*, chapter 8, "Application Consistency Guarantees" and "Transactional Writes", then Flink's [Kafka connector: fault tolerance](https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/connectors/datastream/kafka/#fault-tolerance)<br>
+> 🎯 Quests: [L6-1](../quests/L6-1.md) 🟢 · [L6-2](../quests/L6-2.md) 🔵 · [L6-3](../quests/L6-3.md) 🗺️ · [L6-4](../quests/L6-4.md) 💀 · [L6-5](../quests/L6-5.md) 🧠<br>
+> ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -13,6 +13,13 @@ The studio mails a receipt for every purchase. The job behind it is tiny: filter
 ### 1. Exactly once ends at the sink
 
 After a crash, Flink goes back to the last checkpoint and reads on from there. Its state counts every record exactly once (L5). But the receipts written **after** that checkpoint are in the topic already, and the job writes them again.
+
+![A timeline of a job that writes a receipt after a checkpoint and crashes. It goes back to the checkpoint and writes the same receipt again.](../figures/l6-twice.svg)
+
+1. A checkpoint is complete.
+2. The job reads purchase p8 and writes its receipt.
+3. It crashes and goes back to the checkpoint, to a moment before p8.
+4. It reads p8 again. Its state is right, and the topic has a second receipt.
 
 | Output | After a crash | Fine? |
 |---|---|---|
@@ -25,12 +32,13 @@ So "exactly once" has two parts: the state inside Flink, and what readers see ou
 
 Kafka's help is the **transaction**: records that become visible together, or never. The sink ties one to each checkpoint:
 
-```
-records ──▶ [transaction 7: open]  ... barrier ...
-                      │ flush, remember "7" in the checkpoint      phase 1
-                      ▼
-            the checkpoint is complete ──▶ commit 7                phase 2
-```
+![A timeline of a sink, a checkpoint, a transaction, and its readers. The transaction stays open until the checkpoint that names it is complete, and then becomes visible.](../figures/l6-two-phase.svg)
+
+1. The sink writes the receipts into an open transaction.
+2. At the barrier it flushes and notes "7" in the checkpoint. This is phase 1.
+3. The checkpoint is complete.
+4. Only now the sink commits transaction 7. This is phase 2.
+5. Readers that ask for committed data see all of its receipts at once.
 
 A crash before the checkpoint is complete: transaction 7 is aborted, and its records are written again in another one. A crash after it: the job finds "7" in the checkpoint and commits it.
 
@@ -45,6 +53,13 @@ A producer that dies would leave its transaction open forever, and committed-onl
 - The sink asks for a timeout of one hour, and a Kafka broker allows 15 minutes unless told otherwise. The sink then fails when it starts.
 - A timeout shorter than an outage loses data: the checkpoint is complete, and the transaction it names was aborted.
 
+![A timeline of an outage that is longer than the transaction's timeout. The checkpoint names transaction 7, but Kafka has aborted it when the job comes back.](../figures/l6-timeout.svg)
+
+1. The checkpoint is complete and names transaction 7.
+2. The job goes down before it can commit.
+3. The timeout runs out, and Kafka aborts the transaction.
+4. The job comes back and wants to commit 7, which is gone. It will not write those receipts again: for the checkpoint they are done.
+
 ### 4. What it costs
 
 Readers see a result when its checkpoint is complete, so the checkpoint interval is now a part of your delay. Short intervals mean many small transactions. This is the price of the guarantee, and results that can simply be overwritten should not pay it.
@@ -52,6 +67,13 @@ Readers see a result when its checkpoint is complete, so the checkpoint interval
 ### 5. Exactly once begins at the source
 
 The transaction makes one promise: what the job **read** once is visible once. A game server that gets no answer sends its event again, and Kafka keeps both copies. To the job these are two purchases, and it commits a receipt for each, exactly once.
+
+![A timeline of a game server that sends purchase p8 twice. The job reads two records and commits two receipts.](../figures/l6-source.svg)
+
+1. A game server sends purchase p8, and Kafka stores it.
+2. The answer gets lost, so the server sends p8 again. Now there are two records.
+3. The job reads each record exactly once.
+4. It commits a receipt for each, exactly once. The player has two.
 
 | The copy is made by | Who can remove it |
 |---|---|
@@ -104,6 +126,8 @@ make test L=L6
 - Newer versions of the connector can reuse transactional IDs instead of making a new one per checkpoint (`TransactionNamingStrategy`), which is easier on the broker.
 
 ## Why this way? / Other options
+
+> 🚧 **Spoilers.** This section explains choices behind the quests. Read it after you pass them, and compare it with yours.
 
 **Can the JobManager crash between complete and commit?** Yes, and nothing is lost: the names of the transactions are in the checkpoint, and committing twice is harmless.
 
