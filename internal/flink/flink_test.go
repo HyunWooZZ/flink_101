@@ -2,6 +2,7 @@ package flink
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -79,5 +80,34 @@ func TestUserMetric(t *testing.T) {
 	}
 	if _, ok, err := New(srv.URL).UserMetric(context.Background(), d, "j", "letters"); ok || err != nil {
 		t.Errorf("another name: got %v, %v", ok, err)
+	}
+}
+
+func TestDeleteSavepoint(t *testing.T) {
+	polls, failure := 0, ""
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /savepoint-disposal", func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]string
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body["savepoint-path"] != "s3://flink/savepoints/savepoint-1" {
+			t.Errorf("got %v, %v", body, err)
+		}
+		w.Write([]byte(`{"request-id":"r1"}`))
+	})
+	mux.HandleFunc("GET /savepoint-disposal/r1", func(w http.ResponseWriter, r *http.Request) {
+		if polls++; polls == 1 {
+			w.Write([]byte(`{"status":{"id":"IN_PROGRESS"}}`))
+			return
+		}
+		w.Write([]byte(`{"status":{"id":"COMPLETED"},"operation":{` + failure + `}}`))
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	c := New(srv.URL)
+	if err := c.DeleteSavepoint(context.Background(), "s3://flink/savepoints/savepoint-1"); err != nil || polls != 2 {
+		t.Errorf("%d polls, %v", polls, err)
+	}
+	failure = `"failure-cause":{"stack-trace":"x\nCaused by: java.io.IOException: no such file"}`
+	if err := c.DeleteSavepoint(context.Background(), "s3://flink/savepoints/savepoint-1"); err == nil || err.Error() != "java.io.IOException: no such file" {
+		t.Errorf("got %v", err)
 	}
 }

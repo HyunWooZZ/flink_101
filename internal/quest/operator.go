@@ -107,10 +107,14 @@ func (p *play) findJob(ctx context.Context) string {
 }
 
 // removeDeployments deletes the application cluster of an earlier attempt,
-// with the state it kept, if the operator is installed.
+// with the state it kept and the way to its web UI, if the operator is
+// installed.
 func (r *Runner) removeDeployments(ctx context.Context) error {
 	if _, err := r.Cluster.kubectlOut(ctx, "", "get", "crd", "flinkdeployments.flink.apache.org"); err != nil {
 		return nil // no operator, so no deployments
 	}
-	return r.Cluster.kubectl(ctx, "delete", "flinkdeployment", "--all", "--timeout=120s")
+	return errors.Join(
+		r.Cluster.kubectl(ctx, "delete", "flinkdeployment", "--all", "--timeout=120s"),
+		r.Cluster.kubectl(ctx, "delete", "--ignore-not-found", "-f", filepath.Join(r.Root, "k8s", "app-rest.yaml")),
+	)
 }

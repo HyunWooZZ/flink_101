@@ -42,6 +42,8 @@ Then work from `quest show`, and run `quest check <quest>` when you think you ar
 | `quest save` | Commit your record (`record/`) to push to your own repository |
 | `make test L=L5` | Run a level's unit tests, without the lab |
 | `make up` / `make down` / `make status` | Start, delete, inspect the lab |
+| `make stop C=lakehouse` | Free the memory of what only L11 needs (`C=operator`: L12); `quest check` starts it again |
+| `make clean-images` | Delete the Docker images the lab built, after `make down` |
 | `make flink-sql` | Open Flink's SQL client |
 
 ## How it works

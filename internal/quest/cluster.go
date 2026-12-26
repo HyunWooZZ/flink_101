@@ -171,6 +171,9 @@ func (c *Cluster) podAt(ctx context.Context, ip string) (string, error) {
 
 const (
 	jobManager = "app=flink,component=jobmanager"
+	// defaultTaskManagers is how many the session cluster has when no run
+	// says otherwise (k8s/flink.yaml).
+	defaultTaskManagers = 2
 )
 
 // ScaleTaskManagers sets how many TaskManagers the session cluster has.

@@ -357,6 +357,24 @@ func (c *Client) StopWithSavepoint(ctx context.Context, id string) (string, erro
 	if err := c.call(ctx, http.MethodPost, "/jobs/"+id+"/stop", map[string]any{"drain": false}, &trigger); err != nil {
 		return "", err
 	}
+	return c.await(ctx, "/jobs/"+id+"/savepoints/"+trigger.ID)
+}
+
+// DeleteSavepoint deletes a savepoint: Flink keeps it until somebody does.
+func (c *Client) DeleteSavepoint(ctx context.Context, savepoint string) error {
+	var trigger struct {
+		ID string `json:"request-id"`
+	}
+	if err := c.call(ctx, http.MethodPost, "/savepoint-disposal", map[string]string{"savepoint-path": savepoint}, &trigger); err != nil {
+		return err
+	}
+	_, err := c.await(ctx, "/savepoint-disposal/"+trigger.ID)
+	return err
+}
+
+// await polls an operation that Flink does in the background until it is
+// done, and returns its location, if it has one.
+func (c *Client) await(ctx context.Context, path string) (location string, err error) {
 	for {
 		var st struct {
 			Status struct {
@@ -369,7 +387,7 @@ func (c *Client) StopWithSavepoint(ctx context.Context, id string) (string, erro
 				} `json:"failure-cause"`
 			} `json:"operation"`
 		}
-		if err := c.call(ctx, http.MethodGet, "/jobs/"+id+"/savepoints/"+trigger.ID, nil, &st); err != nil {
+		if err := c.call(ctx, http.MethodGet, path, nil, &st); err != nil {
 			return "", err
 		}
 		if st.Status.ID == "COMPLETED" {

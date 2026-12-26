@@ -88,6 +88,13 @@ kubectl -n flink exec deploy/flink-jobmanager -- bin/flink run -d -s <path> /tmp
   --brokers kafka:9092 --input game.events --output studio.player_totals
 ```
 
+Clean up when you are done: a job runs until you cancel it, and a savepoint stays until you delete it.
+
+```bash
+kubectl -n flink exec deploy/flink-jobmanager -- bin/flink cancel <job id>
+kubectl -n flink exec deploy/flink-jobmanager -- bin/flink savepoint -d <path>
+```
+
 The topics exist after the first `quest check L7-2`.
 
 ### 🗺️ L7-3 What can change?

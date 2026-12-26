@@ -106,11 +106,13 @@ type play struct {
 	board *chaos.Board
 	start time.Time
 
-	mu       sync.Mutex
-	job      string // the job that runs now; an upgrade replaces it
-	failed   string // why the play cannot go on
-	rules    []truth.Rule
-	upgrades []truth.Upgrade
+	mu  sync.Mutex
+	job string // the job that runs now; an upgrade replaces it
+	// savepoints are what the upgrades left in the bucket.
+	savepoints []string
+	failed     string // why the play cannot go on
+	rules      []truth.Rule
+	upgrades   []truth.Upgrade
 	// registered is when the profiles of new players were published late.
 	registered time.Time
 	service    *profiles.Service
@@ -362,7 +364,7 @@ func (p *play) prepare(ctx context.Context) error {
 	}
 	n := run.TaskManagers
 	if n == 0 {
-		n = 2
+		n = defaultTaskManagers
 	}
 	if run.Kind == "operator" {
 		n = 0 // the application cluster brings its own
@@ -434,6 +436,8 @@ func (p *play) waitTaskManagers(ctx context.Context, n int) error {
 	return nil
 }
 
+// cleanUp stops what the run started and gives back what it took, so that the
+// lab is the same for whoever uses it next.
 func (p *play) cleanUp(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
@@ -444,9 +448,23 @@ func (p *play) cleanUp(ctx context.Context) {
 		if err := p.removeDeployments(ctx); err != nil {
 			p.printf("⚠️  %v\n", err)
 		}
-		return
+	} else {
+		if err := p.fl.CancelAll(ctx); err != nil {
+			p.printf("⚠️  %v\n", err)
+		}
+		// Only now: until its next checkpoint, a job goes back to the savepoint
+		// it started from.
+		p.mu.Lock()
+		savepoints := p.savepoints
+		p.mu.Unlock()
+		for _, sp := range savepoints {
+			if err := p.fl.DeleteSavepoint(ctx, sp); err != nil {
+				p.printf("⚠️  The savepoint %s is still there: %v\n", sp, err)
+			}
+		}
 	}
-	if err := p.fl.CancelAll(ctx); err != nil {
+	// Some runs change the size of the session cluster, or do without it.
+	if err := p.Cluster.ScaleTaskManagers(ctx, defaultTaskManagers); err != nil {
 		p.printf("⚠️  %v\n", err)
 	}
 }
@@ -686,6 +704,9 @@ func (p *play) upgradeJob(ctx context.Context) (string, error) {
 		p.fail("The running job could not be stopped with a savepoint: %v", err)
 		return "upgrade: no savepoint", nil
 	}
+	p.mu.Lock()
+	p.savepoints = append(p.savepoints, sp)
+	p.mu.Unlock()
 	jar := filepath.Join(p.Root, p.run.Upgrade, "build", "libs", filepath.Base(p.run.Upgrade)+".jar")
 	ok, err := p.submit(ctx, jar, sp)
 	if err != nil {

@@ -53,7 +53,9 @@ CREATE TABLE tier_purchases (
 );
 
 -- TODO(L10-4): this join looks a player up as they are now, and corrects
--- yesterday's purchases when they change. Marketing asked for that moment.
+-- yesterday's purchases when they change. Marketing asked for that moment,
+-- and for every purchase, also one of a player without a profile. Mind that
+-- either of the two tables can fall silent (guide, section 6).
 INSERT INTO tier_purchases
 SELECT e.event_id, e.player_id, e.amount, p.tier
 FROM (SELECT * FROM game_events WHERE event_type = 'purchase') AS e
