@@ -22,11 +22,20 @@ public class PlayerLedger {
         public String playerId;
         public long events;
 
+        /** The sum of the events' fingerprints, for the auditors. */
+        public long fingerprint;
+
         public Count() {}
 
-        public Count(String playerId, long events) {
+        public Count(String playerId, long events, long fingerprint) {
             this.playerId = playerId;
             this.events = events;
+            this.fingerprint = fingerprint;
+        }
+
+        /** This one and the other one together. */
+        Count plus(Count other) {
+            return new Count(playerId, events + other.events, fingerprint + other.fingerprint);
         }
     }
 
@@ -42,12 +51,15 @@ public class PlayerLedger {
 
     /** From the events to the rows. */
     public static DataStream<Count> build(DataStream<GameEvent> events) {
-        DataStream<Count> ones = events.map(e -> new Count(e.playerId, 1)).name("one event");
+        // A fingerprint takes time and needs only the event, so any task can make it. Without
+        // rebalance, the readers would: and one of them has two of the three hot players.
+        DataStream<Count> ones =
+                events.rebalance().map(e -> new Count(e.playerId, 1, Studio.fingerprint(e))).name("fingerprint");
         // A second's events of a player become one update.
         DataStream<Count> perSecond =
                 ones.keyBy(c -> c.playerId)
                         .window(TumblingProcessingTimeWindows.of(Duration.ofSeconds(1)))
-                        .reduce((x, y) -> new Count(x.playerId, x.events + y.events))
+                        .reduce(Count::plus)
                         .uid("add-up-a-second")
                         .name("add up a second");
         return perSecond.keyBy(c -> c.playerId).process(new Ledger()).uid("ledger").name("write to the ledger");
@@ -56,20 +68,20 @@ public class PlayerLedger {
     /** Adds to a player's total, and writes the row. Do not make the store faster than it is. */
     static class Ledger extends KeyedProcessFunction<String, Count, Count> {
         static final long WRITE_MICROS = 3_000;
-        private transient ValueState<Long> total;
+        private transient ValueState<Count> total;
 
         @Override
         public void open(OpenContext ctx) {
-            total = getRuntimeContext().getState(new ValueStateDescriptor<>("total", Long.class));
+            total = getRuntimeContext().getState(new ValueStateDescriptor<>("total", Count.class));
         }
 
         @Override
         public void processElement(Count c, Context ctx, Collector<Count> out) throws Exception {
-            Long before = total.value();
-            long n = (before == null ? 0 : before) + c.events;
-            total.update(n);
+            Count before = total.value();
+            Count now = before == null ? c : before.plus(c);
+            total.update(now);
             Studio.slowWrite(WRITE_MICROS);
-            out.collect(new Count(c.playerId, n));
+            out.collect(now);
         }
     }
 }

@@ -5,7 +5,17 @@ starter       L7-2   fail  completed
 nouid         L7-2   fail  completed
 # renamed: starts without an error, and every count begins again.
 renamed       L7-2   fail  wrong_results
+nocheckpoint  L7-2   pass
 final         L7-2   pass
 renamed       L7-4   fail  wrong_results
+# nocheckpoint: a release that works, and a version that no crash may touch.
+nocheckpoint  L7-4   fail  completed
 final         L7-4   pass
+# starter: reads on forever.
+starter       L7-6   fail  finished
+# streaming: ends, and leaves a row for every event.
+streaming     L7-6   fail  wrong_results
+# copies: ends with one row per player, and counts second copies.
+copies        L7-6   fail  wrong_results
+final         L7-6   pass
 final         unit   pass

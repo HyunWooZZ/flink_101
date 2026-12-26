@@ -1,9 +1,20 @@
 # variant     quest  want  misses
-# starter: the starter code of the levels; it must come first, because final
-# replaces those jobs.
+# The order matters: starter, before, and final each replace other levels' jobs
+# (setup.sh), or create one that verify-level.sh does not remove.
+#
+# starter: there is no job yet.
+starter       L16-5  fail  build
+# arrival: counts wins in the order in which the events come.
+arrival       L16-5  fail  unexpected_results
+final         L16-5  pass
+# starter: the starter code of the levels.
 starter       L16-1  fail  duplicate_results
 starter       L16-2  fail  missing_results
 starter       L16-3  fail  result_delay_seconds
+# before: the solutions of the levels, without what the raid adds.
+before        L16-1  fail  missing_results
+before        L16-2  fail  missing_results
+before        L16-3  fail  wrong_results
 final         L16-1  pass
 final         L16-2  pass
 final         L16-3  pass

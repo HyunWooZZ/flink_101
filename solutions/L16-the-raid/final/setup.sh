@@ -1,5 +1,4 @@
-# The raid plays the learner's own jobs: take the reference solutions of the
-# levels they come from.
-for l in L6-one-receipt L9-ask-outside L13-the-hot-player; do
-  rsync -a --checksum --no-times "solutions/$l/final/" "levels/$l/"
-done
+# The raid plays the learner's own jobs. Each wave asks for one thing that the
+# job's own level did not: solutions/L16-the-raid/jobs has the reference
+# solutions with it.
+rsync -a --checksum --no-times solutions/L16-the-raid/jobs/ levels/

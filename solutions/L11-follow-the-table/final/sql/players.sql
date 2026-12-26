@@ -45,3 +45,20 @@ CREATE TABLE IF NOT EXISTS lake.studio.players (
 
 INSERT INTO lake.studio.players
 SELECT player_id, level, coins FROM players_source;
+
+CREATE TABLE IF NOT EXISTS lake.studio.level_stats (
+  level    INT,
+  players  BIGINT,
+  coins    BIGINT,
+  PRIMARY KEY (level) NOT ENFORCED
+) WITH (
+  'format-version' = '2',
+  'write.upsert.enabled' = 'true'
+);
+
+-- Both INSERTs run in one job and share its reader, so there is one replication
+-- slot, and one checkpoint commits both tables.
+INSERT INTO lake.studio.level_stats
+SELECT level, COUNT(*) AS players, SUM(coins) AS coins
+FROM players_source
+GROUP BY level;

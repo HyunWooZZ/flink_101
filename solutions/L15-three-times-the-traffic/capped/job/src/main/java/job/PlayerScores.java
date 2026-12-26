@@ -4,6 +4,8 @@ import org.apache.flink.api.common.eventtime.WatermarkStrategy;
 import org.apache.flink.api.common.functions.OpenContext;
 import org.apache.flink.api.common.state.ValueState;
 import org.apache.flink.api.common.state.ValueStateDescriptor;
+import org.apache.flink.connector.kafka.source.KafkaSource;
+import org.apache.flink.connector.kafka.source.KafkaSourceOptions;
 import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
 import org.apache.flink.streaming.api.functions.KeyedProcessFunction;
 import org.apache.flink.util.Collector;
@@ -27,7 +29,12 @@ public class PlayerScores {
         env.setParallelism(2);
         env.setMaxParallelism(128);
 
-        env.fromSource(Studio.events(args), WatermarkStrategy.noWatermarks(), "game events")
+        KafkaSource<GameEvent> events =
+                Studio.eventsBuilder(args)
+                        // Flink's default is five minutes.
+                        .setProperty(KafkaSourceOptions.PARTITION_DISCOVERY_INTERVAL_MS.key(), "5000")
+                        .build();
+        env.fromSource(events, WatermarkStrategy.noWatermarks(), "game events")
                 .uid("game-events")
                 .keyBy(e -> e.playerId)
                 .process(new Scoring())

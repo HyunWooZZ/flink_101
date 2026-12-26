@@ -3,6 +3,9 @@
 starter       L1-2   fail  wrong_results
 # late-shuffle: keyed first, then spread out again before counting.
 late-shuffle  L1-2   fail  wrong_results
+# norebalance: right in the lab, because the topic is keyed by player. Only the
+# unit test sees that nothing guarantees it.
+norebalance   L1-2   fail  failed_tests
 final         L1-2   pass
 starter       unit   fail
 final         unit   pass

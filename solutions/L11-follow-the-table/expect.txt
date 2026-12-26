@@ -4,6 +4,9 @@ starter       L11-2  fail  mismatched_rows
 # append: commits, and has no key to replace a row by.
 append        L11-2  fail  mismatched_rows
 nocheckpoint  L11-2  fail  mismatched_rows
+onlyplayers   L11-2  pass
 final         L11-2  pass
 nocheckpoint  L11-4  fail  mismatched_rows
+# onlyplayers: the solution of L11-2: one of two tables.
+onlyplayers   L11-4  fail  mismatched_rows
 final         L11-4  pass
