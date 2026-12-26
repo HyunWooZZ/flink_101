@@ -39,8 +39,8 @@ public class Receipts {
                         .setProperty(KafkaSourceOptions.PARTITION_DISCOVERY_INTERVAL_MS.key(), "5000")
                         .build();
         DataStream<GameEvent> events =
-                env.fromSource(source, WatermarkStrategy.noWatermarks(), "game events");
-        build(events).sinkTo(sink(args)).name("receipts");
+                env.fromSource(source, WatermarkStrategy.noWatermarks(), "game events").uid("game-events");
+        build(events).sinkTo(sink(args)).uid("receipts").name("receipts");
         env.execute("receipts");
     }
 
