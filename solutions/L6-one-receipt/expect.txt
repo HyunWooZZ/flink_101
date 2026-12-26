@@ -8,6 +8,6 @@ final         L6-2   pass
 # nodedupe: writes each purchase it reads once, and reads some of them twice.
 nodedupe      L6-4   fail  duplicate_results
 # slow: one receipt each, and a checkpoint interval too late.
-slow          L6-4   fail  result_delay_seconds
+slow          L6-4   fail  completed_checkpoints
 final         L6-4   pass
 final         unit   pass
