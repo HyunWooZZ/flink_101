@@ -1,8 +1,8 @@
 # L2 · The Quiet Region
 
-> 📖 Read first: *Stream Processing with Apache Flink*, chapter 2, "Time Semantics", and chapter 6, then Flink's [Generating watermarks](https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/dev/datastream/event-time/generating_watermarks/)
-> 🎯 Quests: L2-1 🟢 · L2-2 🔵 · L2-3 🗺️ · L2-4 💀 · L2-5 🧠
-> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
+> 📖 Read first: *Stream Processing with Apache Flink*, chapter 2, "Time Semantics", and chapter 6, then Flink's [Generating watermarks](https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/dev/datastream/event-time/generating_watermarks/)<br>
+> 🎯 Quests: [L2-1](../quests/L2-1.md) 🟢 · [L2-2](../quests/L2-2.md) 🔵 · [L2-3](../quests/L2-3.md) 🗺️ · [L2-4](../quests/L2-4.md) 💀 · [L2-5](../quests/L2-5.md) 🧠<br>
+> ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -30,6 +30,13 @@ With event time, somebody has to decide when a window is complete. That is the *
 
 A bigger bound loses less and makes every result later. That is the trade of event time.
 
+![A timeline of five events. The watermark follows the newest event at a distance of four seconds, and the window closes when it reaches 10.](../figures/l2-watermark.svg)
+
+1. Event 12 is the newest. The watermark rises to 8.
+2. Event 8 comes after event 12. Its window is still open, so it counts.
+3. Event 14 moves the watermark to 10. The window closes and emits its count.
+4. Event 7 belongs to a window that is gone. It is dropped.
+
 ### 3. Windows
 
 `keyBy(...).window(...)` groups the records of a key. **Tumbling** windows follow each other, **sliding** ones overlap, and **session** windows end after a pause (L3). An `AggregateFunction` keeps one running value per window instead of all its records; a `ProcessWindowFunction` behind it adds the window's bounds and the key.
@@ -38,11 +45,12 @@ A bigger bound loses less and makes every result later. That is the trade of eve
 
 Every partition of the topic has its own watermark. A task that reads several of them, or receives from several tasks, takes the **smallest**: only then is it true for all of them.
 
-```
-partition 0: 20:00:41 ─┐
-partition 1: 20:00:40 ─┼─▶ the task's watermark: 20:00:12
-partition 2: 20:00:12 ─┘   (partition 2 has been silent since then)
-```
+![A timeline of three partitions and the watermark of the task that reads them. When partition 2 goes silent, the task's watermark stands still until the partition is marked as idle.](../figures/l2-idle.svg)
+
+1. Partition 2 has no more events. Its watermark stays at 20:00:12.
+2. The task takes the smallest of the three, so its watermark stays there, too, and no window closes.
+3. With `withIdleness`, the partition is left out after it has been silent for long enough.
+4. The other two decide, and the watermark rises again.
 
 A partition with no events never moves its watermark. `withIdleness(duration)` tells Flink to leave a partition out of the minimum after it has been silent for that long, until its next event.
 
@@ -84,6 +92,8 @@ done; date -u
 - **Watermark alignment** (`withWatermarkAlignment`) pauses partitions that run far ahead of the others, which helps when a job reads a backlog.
 
 ## Why this way? / Other options
+
+> 🚧 **Spoilers.** This section explains choices behind the quests. Read it after you pass them, and compare it with yours.
 
 **A clock in the future?** One event dated six hours ahead moves its partition's watermark six hours ahead, and honest events become late. Filter impossible timestamps before they reach the watermark.
 

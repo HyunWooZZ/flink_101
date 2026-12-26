@@ -1,8 +1,8 @@
 # L12 · The Operator
 
-> 📖 Read first: *Stream Processing with Apache Flink*, chapter 9 (deployment modes, highly available setups) and chapter 10, then the Flink Kubernetes Operator's [Job management](https://nightlies.apache.org/flink/flink-kubernetes-operator-docs-release-1.16/docs/managing/job-management/)
-> 🎯 Quests: L12-1 🟢 · L12-2 🔵 · L12-3 🗺️ · L12-4 💀 · L12-5 🧠
-> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
+> 📖 Read first: *Stream Processing with Apache Flink*, chapter 9 (deployment modes, highly available setups) and chapter 10, then the Flink Kubernetes Operator's [Job management](https://nightlies.apache.org/flink/flink-kubernetes-operator-docs-release-1.16/docs/managing/job-management/)<br>
+> 🎯 Quests: [L12-1](../quests/L12-1.md) 🟢 · [L12-2](../quests/L12-2.md) 🔵 · [L12-3](../quests/L12-3.md) 🗺️ · [L12-4](../quests/L12-4.md) 💀 · [L12-5](../quests/L12-5.md) 🧠<br>
+> ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -37,6 +37,12 @@ A `FlinkDeployment` describes the cluster and the job you **want**: image, resou
 
 All but the last need checkpoints that outlive the pods. If the job is too sick for a savepoint, `savepoint` falls back to the newest checkpoint, but only with high availability.
 
+![The three upgrade modes: savepoint starts from a new savepoint, last-state from the newest checkpoint, stateless from nothing.](../figures/l12-modes.svg)
+
+1. `savepoint`: the job takes one when it stops. The new version goes on exactly there.
+2. `last-state`: the new version starts from the newest checkpoint and reads again what came after it.
+3. `stateless`: the new version starts empty.
+
 ### 4. When a release is bad
 
 A new version that cannot start leaves you without a job. The operator can go back to the last stable version by itself (`kubernetes.operator.deployment.rollback.enabled`, which needs high availability). With `FlinkBlueGreenDeployment`, the new version runs next to the old one until it has proven itself. And a `FlinkStateSnapshot` takes a savepoint on demand or on a schedule: the one you will want on the day the state itself is wrong.
@@ -44,6 +50,12 @@ A new version that cannot start leaves you without a job. The operator can go ba
 ### 5. High availability
 
 When a JobManager dies, Kubernetes starts another pod. In an application cluster it runs `main()` again, which would start a **new** job from nothing. With high availability, it first looks into its store (a ConfigMap with pointers, and a directory in object storage), finds the job that ran, and goes on from its newest checkpoint.
+
+![A JobManager pod that is replaced. Without high availability main() starts a new job from nothing; with it, main() finds the job that ran and its newest checkpoint.](../figures/l12-ha.svg)
+
+1. The pod dies, and Kubernetes starts another. It runs `main()`, which starts a job from nothing.
+2. With high availability, the JobManager keeps pointers to the job and its newest checkpoint in a store.
+3. The new pod runs `main()`, too, but looks there first and goes on with the old job.
 
 ## Quests
 
@@ -78,6 +90,8 @@ The application's own web UI is at <http://localhost:30882>. quest deletes the d
 - The operator has an **autoscaler** that changes the parallelism of each operator by its load (L15).
 
 ## Why this way? / Other options
+
+> 🚧 **Spoilers.** This section explains choices behind the quests. Read it after you pass them, and compare it with yours.
 
 **Which upgrade mode?** `last-state` for most jobs: it also works when the job is in trouble, and it is fast. `savepoint` when the state backend changes, or when you want a point to come back to. `stateless` only for jobs that remember nothing.
 

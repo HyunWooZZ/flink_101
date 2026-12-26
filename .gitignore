@@ -13,3 +13,4 @@ build/
 
 # The reference solutions, when a maintainer copies them in
 solutions/
+__pycache__/

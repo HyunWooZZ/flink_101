@@ -1,8 +1,8 @@
 # L13 · The Hot Player
 
-> 📖 Read first: *Stream Processing with Apache Flink*, chapter 10, "Monitoring Flink Clusters and Applications" and "Tuning Checkpointing and Recovery", then Flink's [Monitoring back pressure](https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/ops/monitoring/back_pressure/) and [Checkpointing under backpressure](https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/ops/state/checkpointing_under_backpressure/)
-> 🎯 Quests: L13-1 🟢 · L13-2 🔵 · L13-3 🗺️ · L13-4 💀 · L13-5 🧠
-> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
+> 📖 Read first: *Stream Processing with Apache Flink*, chapter 10, "Monitoring Flink Clusters and Applications" and "Tuning Checkpointing and Recovery", then Flink's [Monitoring back pressure](https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/ops/monitoring/back_pressure/) and [Checkpointing under backpressure](https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/ops/state/checkpointing_under_backpressure/)<br>
+> 🎯 Quests: [L13-1](../quests/L13-1.md) 🟢 · [L13-2](../quests/L13-2.md) 🔵 · [L13-3](../quests/L13-3.md) 🗺️ · [L13-4](../quests/L13-4.md) 💀 · [L13-5](../quests/L13-5.md) 🧠<br>
+> ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -22,9 +22,21 @@ A slow task cannot refuse work, but its input buffers fill up. Then the task bef
 
 The bottleneck is the box that is busy while the boxes **before** it are backpressured.
 
+![A chain of four boxes. The third is busy, the two before it are backpressured, and the one behind it is idle.](../figures/l13-backpressure.svg)
+
+1. This box is busy all the time.
+2. The box behind it has nothing to do.
+3. The box before it has results that nobody takes.
+4. So the source reads more slowly. Kafka keeps what is not read yet.
+
 ### 2. Skew
 
 `keyBy` spreads **keys** evenly, not records. A key with a thousand times the traffic of the others still goes to one task. More parallelism does not help: the hot key stays in one piece. In the web UI, one subtask has received far more records than its neighbors, and only that one is busy.
+
+![The load of the tasks before and after doubling them. The other players are spread over more tasks; the star's events stay in one task.](../figures/l13-skew.svg)
+
+1. With two tasks, one has the star and some other players. It has far too much to do.
+2. With four tasks the others are spread better. The star's events have one key and stay in one task.
 
 ### 3. Do less before you do more
 
@@ -39,6 +51,11 @@ What you hold back must be state, or a crash loses it.
 ### 4. Barriers in a traffic jam
 
 A checkpoint's barrier flows with the records (L5). When buffers are full, it waits in the queue like everything else, so checkpoints take longest when you need them most, and time out at some point. Two ways out:
+
+![A full queue in front of a slow task. An aligned barrier is at its end and waits for all records; an unaligned barrier goes to the front.](../figures/l13-barrier.svg)
+
+1. The barrier is the last in the queue. The checkpoint waits until the slow task has worked through every record.
+2. The barrier jumps the queue. The records it overtook become part of the checkpoint.
 
 - **Unaligned checkpoints**: the barrier jumps the queue, and the records it overtook are saved as part of the checkpoint. `execution.checkpointing.unaligned.enabled`, usually with `aligned-checkpoint-timeout`, so that it only happens under pressure.
 - **Buffer debloating**: Flink keeps less data in flight when a task is slow. `taskmanager.network.memory.buffer-debloat.enabled`.
@@ -82,6 +99,8 @@ In `main`, set the interval to 3 seconds. For the second run add `env.getCheckpo
 - Flame graphs of a running box are built into the web UI (`rest.flamegraph.enabled`).
 
 ## Why this way? / Other options
+
+> 🚧 **Spoilers.** This section explains choices behind the quests. Read it after you pass them, and compare it with yours.
 
 **The busy box or the idle one after it?** The busy one. What comes after it is only waiting.
 

@@ -1,8 +1,8 @@
 # L1 · First Job
 
-> 📖 Read first: *Stream Processing with Apache Flink*, chapters 1 to 3 and 5, then Flink's [DataStream API overview](https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/dev/datastream/overview/)
-> 🎯 Quests: L1-1 🟢 · L1-2 🔵 · L1-3 🗺️ · L1-4 🧠
-> ▶️ Work from `quest show`; it links back to the section each quest needs. New to SLOs? [How grading works](../slo.md)
+> 📖 Read first: *Stream Processing with Apache Flink*, chapters 1 to 3 and 5, then Flink's [DataStream API overview](https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/dev/datastream/overview/)<br>
+> 🎯 Quests: [L1-1](../quests/L1-1.md) 🟢 · [L1-2](../quests/L1-2.md) 🔵 · [L1-3](../quests/L1-3.md) 🗺️ · [L1-4](../quests/L1-4.md) 🧠<br>
+> ▶️ Every quest has a page (linked above) with its targets, steps, pictures, and commands; `quest show` prints the short version. New to SLOs? [How grading works](../slo.md)
 
 ## The story
 
@@ -25,6 +25,13 @@ source[1] ─┴─▶ count[1] ──▶ sink[1]
 ### 2. keyBy decides who counts
 
 A task only knows the records it received. To count per player, all records of a player must reach the same task. `keyBy(e -> e.playerId)` guarantees that: it hashes the key and sends equal keys to the same task. After it, functions can also use **keyed state**, which Flink keeps for each key.
+
+![Two counting tasks. When records go to any task, each has a part of the player Fox; after keyBy, one task has all three of Fox's records.](../figures/l1-keyby.svg)
+
+1. This task has seen Fox twice, and says 2.
+2. The other one has seen Fox once, and says 1. Nobody says 3.
+3. After `keyBy`, all of Fox's records come to the same task.
+4. Owl's records go to another one. Each player is counted in one place.
 
 ### 3. Ways to send a record on
 
@@ -87,6 +94,8 @@ In `main`, try `env.setParallelism(1)` and `env.setParallelism(4)`, then `env.di
 - The DataSet API for batch is gone too. The DataStream API and SQL run both batch and streaming.
 
 ## Why this way? / Other options
+
+> 🚧 **Spoilers.** This section explains choices behind the quests. Read it after you pass them, and compare it with yours.
 
 **The topic is keyed by player already. Why keyBy again?** Because it only happens to work without. Take the starter's `rebalance` out and add nothing: the numbers in the lab are right, and the unit test, whose events come in no such order, still fails. A step that spreads records out, a source that reads two topics, or a new key in the topic breaks it silently. `keyBy` says what the count needs. If you know that the partitioning is right and want to save the shuffle, `DataStreamUtils.reinterpretAsKeyedStream` exists, with the risk being yours.
 

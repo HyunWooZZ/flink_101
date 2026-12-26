@@ -121,7 +121,7 @@ func TestBrief(t *testing.T) {
 	for _, want := range []string{
 		"No result is written twice (duplicate_results <= 0 events)\n",
 		"Every result is out within 15 s of being due (result_delay_seconds <= 15 s)\n",
-		"1. Read in the guide\n      2. What read_committed readers see\n         https://github.com/HyunWooZZ/flink_101/blob/main/docs/levels/L9-x.md#2-what-read_committed-readers-see\n",
+		"1. Read https://hyunwoozz.github.io/flink_101/quests/L9-1/\n",
 		"2. Predict: ⬜ L9-1 Prediction  levels/L9-x/NOTES.md:3\n",
 		"a. Keep up (result_delay_seconds)\n         levels/L9-x/App.java:2\n",
 		"b. Count once (duplicate_results)\n         levels/L9-x/App.java:3, 4\n",
@@ -132,7 +132,7 @@ func TestBrief(t *testing.T) {
 			t.Errorf("brief lacks %q:\n%s", want, got)
 		}
 	}
-	for _, hidden := range []string{"Never late.", "half of 30 s", "What will the lag do?"} {
+	for _, hidden := range []string{"What read_committed readers see", "Never late.", "half of 30 s", "What will the lag do?"} {
 		if strings.Contains(got, hidden) {
 			t.Errorf("brief shows %q without --full", hidden)
 		}
@@ -162,7 +162,7 @@ func TestBrief(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Never late.", "half of 30 s", "What will the lag do?"} {
+	for _, want := range []string{"      2. What read_committed readers see\n         https://hyunwoozz.github.io/flink_101/levels/L9-x/#2-what-read_committed-readers-see\n", "Never late.", "half of 30 s", "What will the lag do?"} {
 		if !strings.Contains(full, want) {
 			t.Errorf("--full lacks %q:\n%s", want, full)
 		}

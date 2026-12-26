@@ -26,14 +26,16 @@ quest status          # levels and progress
 quest show            # what to do now: the quest you are on
 ```
 
-Then work from `quest show`, and run `quest check <quest>` when you think you are done.
+`quest show` says what counts as passing and what to do, step by step, and links to the quest's web page: the same steps with pictures, commands, and background. Then run `quest check <quest>`.
+
+**Guides:** <https://hyunwoozz.github.io/flink_101/> (also in [`docs/`](docs/)). Read them there, outside the Codespace, to save its hours.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
 | `quest status` | Levels, quests, score |
-| `quest show [id]` | What to do in a quest; `--full` adds the SLA and why each SLO has its target |
+| `quest show [id]` | A quest on one screen, and a link to its web page; without an ID, the quest you are on. `--full` adds the reading, the prediction's question, the SLA, and why each SLO has its target |
 | `quest check <id>` | Build your job, run it, inject failures, and grade it |
 | `quest hint <id>` | Reveal the next hint (costs points when you pass) |
 | `quest reset <level>` | Restore a level's starter code (`--notes` resets notes too) |
