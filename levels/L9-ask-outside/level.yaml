@@ -70,6 +70,7 @@ quests:
       Run L9-2 with a capacity of 1, 10, 100, and 1,000 requests per task, and compare the slowest
       result with the most requests the service saw at once. Then compare ordered with unordered.
     read: ["2. Async I/O", "3. Order and time"]
+    compare: {quest: L9-2, runs: 3}
     answer: ["L9-3 Comparison"]
 
   - id: L9-4

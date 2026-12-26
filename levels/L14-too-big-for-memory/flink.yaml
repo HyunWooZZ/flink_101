@@ -3,7 +3,8 @@
 
 execution.checkpointing.interval: 10s
 
-# TODO(L14-2a): hashmap keeps every profile as an object on the heap.
+# TODO(L14-2): hashmap keeps every profile as an object on the heap.
 state.backend.type: hashmap
 
-# TODO(L14-2b): what does every checkpoint upload?
+# TODO(L14-4): what does every checkpoint upload, and how much of it was in the
+# bucket already?

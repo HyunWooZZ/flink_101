@@ -60,6 +60,7 @@ path=$(grep -oE 's3://[^ ]+' <<<"$out" | tail -1)
 jm bin/flink run -d -s "$path" /tmp/v1.jar "${args[@]}"
 wait_running
 jm bin/flink cancel "$(running)"
+jm bin/flink savepoint -d "$path"
 
 step "L1-1, L6-1: Kafka's tools"
 kafka kafka-console-consumer.sh --topic studio.player_totals --from-beginning --max-messages 3 --isolation-level read_committed

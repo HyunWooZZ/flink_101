@@ -19,6 +19,16 @@ L5-2:
     Offsets and totals belong together. Keyed state puts both into the same checkpoint. Flink
     also scopes it to the current key, which is why there is no map any more.
 
+L5-3:
+  review: |
+    Three things to see. The state is tiny, so a checkpoint every second costs next to nothing here;
+    with gigabytes it would (L14). The slowest result hardly depends on the interval, because at 500
+    events per second ten seconds are read again in a moment: most of the outage is noticing the
+    crash and getting a new machine. And with 60 seconds there may be no checkpoint at all when the
+    crash comes after 30, so restored_from_checkpoint can be 0. Seconds for transactional sinks (L6) and tight SLAs,
+    minutes for large state, and a minimum pause between checkpoints so that they do not
+    become the job's main work.
+
 L5-4:
   hints:
     - "Look at the first crash. How old is your newest checkpoint after 12 seconds?"

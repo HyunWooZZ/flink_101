@@ -19,12 +19,28 @@ L13-2:
     Doing the cheap part (adding) before the expensive one (writing) removes the skew where it
     hurts. The price is a second of delay, which nobody promised to avoid.
 
+L13-3:
+  review: |
+    In CI, the starter's slowest checkpoint took 50 seconds. Nothing was slow about storing it: its
+    barrier stood in line behind the records of the hot players, 3 milliseconds each. The UI
+    calls that alignment and start delay. Unaligned, the barrier goes to the front, and the
+    records it overtook become part of the checkpoint, so it is quick and larger. That makes the next
+    crash cheaper. It does not make the job faster: the line is as long as before. Fix the
+    bottleneck first, and keep unaligned checkpoints, with an aligned-checkpoint-timeout, for the
+    evenings on which you could not.
+
 L13-4:
   hints:
-    - "If the counts are too low after the crash, ask where the held-back updates were. A field in a function is not state."
-    - "Windows are state, and so are keyed timers. A buffer of your own needs CheckpointedFunction, or keyed state."
-    - "If the counts are right and late: how many writes per second are left at 2,400 events per second, and how long is the backlog after the outage?"
+    - "First the arithmetic of L15: 2,400 fingerprints per second at 1.2 ms are almost three seconds of work in every second. Four tasks can do that, if each of them gets a fair share. Do they?"
+    - "Look at the subtasks of the box that makes the fingerprints. The topic is keyed by player, and two of the three famous ones are in the same partition. Who reads it?"
+    - "A fingerprint needs nothing but its event, so any task can make it. Which way of sending a record on (L1, section 3) spreads events evenly, and where in the job is it still allowed?"
+    - "Pseudocode: events -> rebalance -> map to Count(player, 1, Studio.fingerprint(event)) -> keyBy(player) -> window of a second -> reduce(add both numbers) -> keyBy(player) -> Ledger, whose state now holds both sums. If the counts are too low after the crash, something was held back in a field instead of in state."
   review: |
+    rebalance was the mistake in L1 and is the answer here. Counting needs all events of a player in
+    one place, a fingerprint needs only its event. So the order is: spread out, do the expensive
+    work, come together by key, add up, write. The sum makes it possible, because it does not matter
+    in which order or in how many parts you add. An auditor who wanted a hash over the events in order
+    would have forced all of a player's work into one task.
     Windows by processing time survive the crash with their contents and fire when their time has
     come, late but complete. A plain buffer in front of the shuffle would be faster still, and
     needs the care that the hints describe.

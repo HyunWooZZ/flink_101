@@ -49,6 +49,18 @@ A producer that dies would leave its transaction open forever, and committed-onl
 
 Readers see a result when its checkpoint is complete, so the checkpoint interval is now a part of your delay. Short intervals mean many small transactions. This is the price of the guarantee, and results that can simply be overwritten should not pay it.
 
+### 5. Exactly once begins at the source
+
+The transaction makes one promise: what the job **read** once is visible once. A game server that gets no answer sends its event again, and Kafka keeps both copies. To the job these are two purchases, and it commits a receipt for each, exactly once.
+
+| The copy is made by | Who can remove it |
+|---|---|
+| a restarted job that writes again | the sink's transaction, or a key that readers use |
+| a producer that sends again within one session | Kafka's idempotent producer |
+| a server that sends the same event again | only somebody who knows the event's ID: your job, with state (L4) |
+
+What your job remembers must outlive its longest outage, or the copies that waited meanwhile pass.
+
 ## Quests
 
 `quest show` is the brief for each quest: the traffic, the steps, where the code is, and the SLOs. Below is only what a terminal shows badly: commands, longer reading, and tables.

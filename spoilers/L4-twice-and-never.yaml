@@ -20,6 +20,15 @@ L4-2:
     outage longer than the TTL lets copies through. A timer on event time waits with the job. Its
     price is an entry of its own per event, more than the flag it clears.
 
+L4-3:
+  review: |
+    In CI's runs, remembering everything left 1.1 MB after 72,000 events, still growing, and a horizon
+    of seconds 0.4 MB, which no longer grows. A TTL is one option on the descriptor and goes by
+    the clock on the wall: it forgets too early when the job is down for longer than that. A
+    timer is a few lines more and an entry more per key; on event time it waits with the job, and
+    forgets too early only if a copy comes later than you said. Neither promises "never": only
+    unlimited state does. If you must be sure, let the sink reject the copy, by its key.
+
 L4-4:
   hints:
     - "The starter reports every match. What must an end do to the timer, or what must the timer look at before it reports?"

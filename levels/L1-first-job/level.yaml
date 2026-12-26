@@ -69,6 +69,7 @@ quests:
       Change the parallelism and switch chaining off, and compare what the web UI shows: tasks,
       slots, and boxes. Write down what each of them costs.
     read: ["4. Slots, parallelism, and chains"]
+    compare: {quest: L1-2, runs: 3}
     answer: ["L1-3 Comparison"]
 
   - id: L1-4

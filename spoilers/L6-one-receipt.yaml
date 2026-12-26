@@ -20,12 +20,25 @@ L6-2:
     checkpoint is committed again, and any other is aborted. So a receipt counts if, and only if,
     the checkpoint that contains its purchase counts.
 
+L6-3:
+  review: |
+    A receipt waits for the end of its checkpoint, so on a quiet evening the slowest one waits about
+    one interval: 1, 5, or 20 seconds. With the crash, the outage and what is left of an interval
+    come on top. Shorter intervals mean more, smaller transactions, each with a few records of
+    its own in Kafka. Of the studio's outputs, only lists need this: receipts, mails, anything that
+    somebody counts row by row. Totals, windows, and tiers have a key, and writing them again
+    changes nothing.
+
 L6-4:
   hints:
-    - "A receipt is visible when its checkpoint is complete. What happens to the checkpoint that was running when the machine died?"
-    - "Slowest receipt = one checkpoint interval + the outage + one more interval. Which of them is yours to choose?"
-    - "Every few seconds is fine here: each commit costs a few small records in Kafka. Very short intervals make tiny transactions, and very long ones make every reader wait."
+    - "Look at quest's examples: 'written 2 times'. Compare the number of duplicates with the number of crashes. Would it be smaller on a night without any?"
+    - "The sink cannot know that two purchases are the same one: it sees two records, and commits both. What do the two copies have in common, and which level taught you to recognize it?"
+    - "Keyed state by event ID, as in L4-2, before the receipt is written. The checkpoint holds that state and the transaction's name together, so a crash cannot separate them. How long must an ID be remembered on a night with three outages?"
+    - "If the receipts are right and late: a receipt is visible when its checkpoint is complete, so the slowest one waits for an interval, the outage, and another interval. Every few seconds is fine here."
   review: |
+    Exactly once is a promise about one job: what it read once is visible once. Whether the input
+    says something twice is a question for whoever knows what an event is, and that is your code. The
+    same evening without a single crash would have had the duplicates of the game servers.
     Crashes do not break the guarantee; they delay it. The interesting moment is between "the
     checkpoint is complete" and "the transaction is committed": the new sink finds the name of the
     transaction in its state and commits it, even if the old one did already.

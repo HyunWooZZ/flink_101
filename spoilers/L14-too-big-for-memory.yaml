@@ -12,20 +12,33 @@ L14-2:
   hints:
     - "Count: ten thousand players, 112 KB each, two TaskManagers. Where could 550 MB per machine live, if not on the heap?"
     - "On its disk. There is a state backend for that, and it is one line of configuration. https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/ops/state/state_backends/"
-    - "Then look at what each checkpoint uploads. RocksDB's files never change once they are written, so a checkpoint could upload only the new ones. The option starts with execution.checkpointing."
-    - "state.backend.type: rocksdb and execution.checkpointing.incremental: true."
+    - "state.backend.type: rocksdb. Then read quest's line about the checkpoints: what does each of them upload?"
   review: |
     RocksDB keeps the state in files on the local disk, and the hot part of it in managed memory. Every
-    access serializes, which costs microseconds; the size is limited by the disk. Incremental
-    checkpoints work because the files are immutable: a checkpoint is a list of files, and most of
-    them are in the bucket already.
+    access serializes, which costs microseconds; the size is limited by the disk. The job lives now.
+    But every ten seconds it uploads the whole gigabyte, and in CI the slowest of these checkpoints
+    took 15 seconds. That is what L14-4 is about.
+
+L14-3:
+  review: |
+    HashMap is the fastest, uploads all of its state every time, and only passes because you made the
+    profiles seven times smaller. RocksDB with complete checkpoints uploaded about 1,060 MB each time in
+    CI, and with incremental ones between 3 and 54, for the same state. ForSt's files are in object
+    storage already, so its checkpoints mostly name them; reads that miss the local cache pay for
+    that. Most of the studio's jobs should stay with HashMap: their state is a few megabytes. RocksDB for
+    this one, and for anything that grows with the number of players. ForSt when the disk is the
+    limit or a restart has to be quick with terabytes, and with the readiness to run something new.
 
 L14-4:
   hints:
     - "Look at the outage in parts: noticing the crash, a new TaskManager, downloading the state, reading again what came since the last checkpoint. quest's lines and the web UI show each one."
     - "If the last checkpoint is old, there is much to read again. If checkpoints are slow, they are old. Both come back to how much each of them uploads."
-    - "The solution of L14-2 is fast enough if the interval is not too long. state.backend.local-recovery helps the tasks on machines that did not crash."
+    - "RocksDB's files never change once they are written, so a checkpoint could upload only the new ones. The option starts with execution.checkpointing. https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/ops/state/large_state_tuning/#incremental-checkpoints"
+    - "execution.checkpointing.incremental: true. execution.state-recovery.from-local also helps, for the tasks on machines that did not crash."
   review: |
+    Incremental checkpoints work because the files are immutable: a checkpoint is a list of files, and
+    most of them are in the bucket already. So it is done in a moment, the newest one is never
+    old, and there is little to read again after the crash.
     The surviving machine's tasks also had to load their state again, because the whole job restarts.
     With local recovery they would take it from their own disk. With terabytes, downloading is the
     outage, and that is what state on remote storage (ForSt) is about: start first, load later.

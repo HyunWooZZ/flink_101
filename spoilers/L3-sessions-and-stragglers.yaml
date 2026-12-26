@@ -17,6 +17,15 @@ L3-2:
     that overlap. That is why a late event can join two sessions into one, and why Summarize needs
     a merge: tumbling windows never call it, sessions do when an event closes the gap between two.
 
+L3-3:
+  review: |
+    The larger the bound, the fewer events are left over: with events up to 30 seconds late, 2
+    seconds leave many and 10 seconds fewer, never none. Three answers for production, from cheap
+    to careful: count them and alert when the number jumps, because that is a problem at the source;
+    write them to a table and repair the windows once a day; or keep the windows longer
+    (allowedLateness, in L3-4), so that there are hardly any. print() is none of them. L16-5 asks for
+    a side output again, with a topic behind it.
+
 L3-4:
   hints:
     - "Two SLOs pull in opposite directions if a window may speak only once. Must it?"

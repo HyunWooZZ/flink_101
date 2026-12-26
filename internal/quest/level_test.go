@@ -83,6 +83,17 @@ func TestLevelFiles(t *testing.T) {
 				if !graded && len(q.Answer) == 0 {
 					t.Errorf("%s: a %s is graded by its notes, so it needs answer", q.ID, q.Type)
 				}
+				if c := q.Compare; c != nil {
+					i := slices.IndexFunc(l.Quests, func(o Quest) bool { return o.ID == c.Quest })
+					if i < 0 || l.Quests[i].Run == nil || c.Runs < 1 || q.Type != "exploration" {
+						t.Errorf("%s: compare needs an exploration, a quest of the level with a run, and runs", q.ID)
+					}
+				}
+				// Nobody can tell from outside whether notes are right, so the
+				// course has to say what they could have found.
+				if !graded && strings.TrimSpace(q.Review) == "" {
+					t.Errorf("%s: a %s is graded by its notes, so it needs a review to compare them with", q.ID, q.Type)
+				}
 				checkChaos(t, &q)
 				for _, s := range q.SLOs {
 					if !slices.Contains(SLINames, s.SLI) {
@@ -136,6 +147,14 @@ func checkChaos(t *testing.T, q *Quest) {
 			if q.Run.Profiles == "" || c.Lead.Duration <= 0 {
 				t.Errorf("%s: upgrade_players needs the run's profiles and lead", q.ID)
 			}
+		case "register_players":
+			if !q.Run.LateProfiles {
+				t.Errorf("%s: register_players needs the run's late_profiles", q.ID)
+			}
+		case "grow_topic":
+			if c.Count <= int(q.Run.Topic.Partitions) {
+				t.Errorf("%s: a topic of %d partitions cannot grow to %d", q.ID, q.Run.Topic.Partitions, c.Count)
+			}
 		case "set_service":
 			if q.Run.Service == nil {
 				t.Errorf("%s: set_service needs the run's service", q.ID)
@@ -184,17 +203,36 @@ func checkRun(t *testing.T, root string, l *Level, q *Quest) {
 		if !slices.Contains(l.Needs, "operator") {
 			t.Errorf("%s: an operator run needs operator in needs", q.ID)
 		}
+	case "backfill":
+		if len(q.Chaos) > 0 {
+			t.Errorf("%s: a backfill's traffic is over before the job starts, so chaos would miss it", q.ID)
+		}
 	case "":
 	default:
 		t.Errorf("%s: unknown run kind %q", q.ID, r.Kind)
 	}
-	if r.Script == "" {
+	switch {
+	case r.Script != "":
+		exists("script", r.Script)
+	case r.Blank:
+		if _, err := os.Stat(filepath.Join(root, r.Program)); r.Program == "" || err == nil {
+			t.Errorf("%s: %q is blank, so the learner creates it, and the repository must not have it", q.ID, r.Program)
+		}
+	default:
 		exists("program", r.Program)
 		if r.Program != "" {
 			exists("program's build file", filepath.Join(r.Program, "build.gradle.kts"))
 		}
-	} else {
-		exists("script", r.Script)
+	}
+	for what, slis := range map[string][]string{
+		"dead_letters": {"wrong_dead_letters"}, "metric": {"metric_peak"}, "blank": {"passed_tests"}, "kind backfill": {"finished"},
+	} {
+		has := map[string]bool{"dead_letters": r.DeadLetters != nil, "metric": r.Metric != "", "blank": r.Blank, "kind backfill": r.Kind == "backfill"}[what]
+		for _, sli := range slis {
+			if graded := slices.ContainsFunc(q.SLOs, func(s SLO) bool { return s.SLI == sli }); graded != has {
+				t.Errorf("%s: %s and an SLO on %s go together", q.ID, what, sli)
+			}
+		}
 	}
 	if r.Upgrade != "" {
 		exists("upgrade", r.Upgrade)
@@ -209,7 +247,7 @@ func checkRun(t *testing.T, root string, l *Level, q *Quest) {
 		t.Errorf("%s: mode is %q, want upsert or append", q.ID, r.Mode)
 	}
 	needs := map[string][]string{"windows": {"window", "grace"}, "leaderboard": {"window", "grace"}, "sessions": {"gap", "grace"},
-		"abandoned": {"limit", "grace"}, "matches": {"limit"}, "tier_purchases": {"grace"}}
+		"abandoned": {"limit", "grace"}, "matches": {"limit"}, "tier_purchases": {"grace"}, "badges": {"grace"}}
 	have := map[string]Duration{"window": r.Window, "gap": r.Gap, "limit": r.Limit, "grace": r.Grace}
 	for _, n := range needs[r.Truth] {
 		if have[n].Duration <= 0 {
@@ -346,5 +384,40 @@ func TestHealthNoticesAFreshStart(t *testing.T) {
 		if got := h.startedOver(); got != c.want {
 			t.Errorf("%s: started over %d times, want %d", c.name, got, c.want)
 		}
+	}
+}
+
+// TestReadReports: Gradle's exit code says that tests failed; the reports say
+// which, and how many did not.
+func TestReadReports(t *testing.T) {
+	dir := t.TempDir()
+	const report = `<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="job.X" tests="4" skipped="1" failures="1" errors="1">
+  <testcase name="works()" classname="job.X"/>
+  <testcase name="counts()" classname="job.X"><failure message="expected: &lt;4&gt; but was: &lt;2&gt;&#10;more" type="E">trace</failure></testcase>
+  <testcase name="breaks()" classname="job.X"><error message="boom" type="E">trace</error></testcase>
+  <testcase name="later()" classname="job.X"><skipped/></testcase>
+</testsuite>`
+	if err := os.WriteFile(filepath.Join(dir, "TEST-job.X.xml"), []byte(report), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, names, err := readReports(dir)
+	if err != nil || got != (tests{passed: 1, failed: 2}) {
+		t.Errorf("got %+v, %v", got, err)
+	}
+	if want := []string{"job.X.counts: expected: <4> but was: <2>", "job.X.breaks: boom"}; !slices.Equal(names, want) {
+		t.Errorf("got %q, want %q", names, want)
+	}
+	if got, _, err := readReports(t.TempDir()); err != nil || got != (tests{}) {
+		t.Errorf("no reports: %+v, %v", got, err)
+	}
+}
+
+func TestPerLevel(t *testing.T) {
+	got := perLevel(map[string]map[string]string{
+		"p1": {"level": "1", "coins": "10"}, "p2": {"level": "2", "coins": "5"}, "p3": {"level": "1", "coins": "7"},
+	})
+	if len(got) != 2 || got["1"]["players"] != "2" || got["1"]["coins"] != "17" || got["2"]["coins"] != "5" {
+		t.Errorf("got %v", got)
 	}
 }

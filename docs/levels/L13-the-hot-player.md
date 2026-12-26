@@ -43,6 +43,14 @@ A checkpoint's barrier flows with the records (L5). When buffers are full, it wa
 - **Unaligned checkpoints**: the barrier jumps the queue, and the records it overtook are saved as part of the checkpoint. `execution.checkpointing.unaligned.enabled`, usually with `aligned-checkpoint-timeout`, so that it only happens under pressure.
 - **Buffer debloating**: Flink keeps less data in flight when a task is slow. `taskmanager.network.memory.buffer-debloat.enabled`.
 
+### 5. Work that any task can do
+
+Some work needs all of a key's events in one place: adding them up, putting them in order. Other work needs only the event: parsing, checking a signature, making a hash. The second kind can be spread over all tasks with `rebalance()`, however famous a player is. Do it **before** `keyBy`, and let the results travel.
+
+A map right behind the source is not spread. It is chained to the reader and gets what that reader's partitions hold, and a topic keyed by player is as skewed as its players. That is a second place to look when one subtask is busy and the others are not.
+
+In L1, `rebalance` was the mistake: counting needs the key. The question is the same both times: what must this step see?
+
 ## Quests
 
 `quest show` is the brief for each quest: the traffic, the steps, where the code is, and the SLOs. Below is only what a terminal shows badly: commands, longer reading, and tables.

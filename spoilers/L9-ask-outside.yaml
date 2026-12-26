@@ -18,6 +18,16 @@ L9-2:
     number to compare with any capacity. The callback runs on the HTTP client's threads, so it
     must not touch state; it only completes the result.
 
+L9-3:
+  review: |
+    Capacity 1 is the starter again: 40 matches per second in two tasks, and 160 come. From 10 on the
+    job keeps up, and nothing gets better after that: the service never sees more than 15 or 20
+    requests at once, because rate times latency is 8. A capacity is a limit and not a goal. It
+    matters when latency grows (L9-4) or after an outage, when the job catches up: then 1,000
+    per task means 2,000 requests at once for a service that is used to 20, and its owner will
+    call you. Ordered and unordered hardly differ while every answer takes 50 ms. With one slow
+    answer in a hundred, ordered makes all the others wait behind it.
+
 L9-4:
   hints:
     - "A failed request fails the job, and a restarted job asks the sick service everything again. What should a failed request do instead?"

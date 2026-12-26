@@ -31,6 +31,8 @@ public class PlayerScores {
         env.setParallelism(2);
         env.setMaxParallelism(2);
 
+        // TODO(L15-4): the source asked for the topic's partitions when it started.
+        // When does it ask again?
         env.fromSource(Studio.events(args), WatermarkStrategy.noWatermarks(), "game events")
                 .uid("game-events")
                 .keyBy(e -> e.playerId)

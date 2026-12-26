@@ -11,6 +11,8 @@
 3. **Starter code is wrong in a plausible way.** It compiles and runs, and contains a mistake that people really make.
 4. **Learners write the code, without AI.** `TODO`s ask questions, hints point to concepts and official docs, reference solutions are on the `solutions` branch.
 5. **CI proves that levels are fair.** Starter code and wrong variants must fail, reference solutions must pass, and a wrong variant must fail **on the SLI it is meant to miss**.
+6. **A boss asks for something new.** Where both play the same job, the mission's solution is one of the wrong variants of the boss fight.
+7. **What no run measures gets an answer.** Tutorials, explorations, and quizzes have reviews, and their points are added up apart from the measured ones.
 
 ## 2. Structure
 
@@ -39,7 +41,7 @@ game servers (quest) ─▶ Kafka ─▶ the learner's job (Flink on k3s) ─▶
 | **One comparison** and an answer key per kind of quest, not grading code per level | every result in the course is a row with a key; a new quest usually needs one function of about 20 lines |
 | Delay is measured when a **reader** sees a result, not by the record's timestamp | a transactional sink shows nothing before its commit, and timestamps would hide that |
 | **One** Kafka broker | here Kafka is only input and output; the memory goes to TaskManagers |
-| **Unit tests without a cluster** | feedback in seconds, also on a laptop that cannot run the lab |
+| **Unit tests without a cluster** | feedback in seconds, also on a laptop that cannot run the lab. `quest check` grades them too: they catch what tonight's traffic happens not to show |
 | The engine is a **copy**, not a shared module | the two courses run things differently; the price is fixing a common bug twice |
 
 ## 4. Technology (December 2026)
@@ -66,6 +68,10 @@ game servers (quest) ─▶ Kafka ─▶ the learner's job (Flink on k3s) ─▶
 | Restores that prove nothing | without high availability, a job began from nothing after a crash, later restored its own new checkpoint, and reached the number of restores that L12-4 asked for | an SLI for exactly that: `started_over` |
 | A machine that survives running out of memory | after an `OutOfMemoryError` the TaskManager lived on with a broken storage client, and every checkpoint of the next run failed | `taskmanager.jvm-exit-on-oom` |
 | Targets that nothing reaches | with no checkpoint at all, "uploads at most 200 MB" held | ask for completed checkpoints as well |
+| A shortcut that the traffic allows | without `rebalance` and without `keyBy`, L1-2 counts right, because the topic is keyed by player | the unit tests are part of the grade |
+| Bosses that were passed before they began | several boss fights only repeated their mission under more failures, and its solution passed unchanged | every boss asks for one thing more, and `expect.txt` plays the mission's solution against it |
+| A topic that was deleted and still answered | right after a topic was created again, the broker once more described the old one. The referee read the results of the run before, and a right job failed | wait for the new topic's ID |
+| A trap that depends on the moment | two copies of a job with the same transaction prefix disturb each other only if they restart in the right order | not used: a quest must fail a wrong job every time |
 | Processing time in tests | when a test's input ends, windows by processing time do not fire | such a level (L13) has no unit test and is verified in the lab only |
 
 ## 6. Where it runs

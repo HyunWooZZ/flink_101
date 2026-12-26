@@ -21,7 +21,7 @@
 
 ## L6-4 Prediction
 
-> The machine dies after the checkpoint is complete and before the sink has committed its transaction. Is the receipt lost, doubled, or fine?
+> The machine dies after the checkpoint is complete and before the sink has committed its transaction. Is the receipt lost, doubled, or fine? And what does the sink make of a purchase that the game server sent twice?
 
 ## L6-4 Retrospective
 

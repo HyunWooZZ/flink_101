@@ -78,6 +78,7 @@ quests:
       Print the plan of your leaderboard with EXPLAIN, find its operators in the web UI, and compare it
       with the job you would have written in Java.
     read: ["4. What runs"]
+    compare: {quest: L10-2, runs: 1}
     answer: ["L10-3 Comparison"]
 
   - id: L10-4

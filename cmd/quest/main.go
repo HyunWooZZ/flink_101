@@ -150,7 +150,12 @@ func status(levels []*quest.Level, prog *quest.Progress) {
 	if prog.NoAI {
 		badge = "  🧠 no-AI run"
 	}
-	fmt.Printf("Partition Studio · score %d%s\n\n", prog.Total(), badge)
+	// A run measures missions and boss fights. Nobody grades what you write in
+	// the others, so the two sums stay apart.
+	measured, ofMeasured := prog.Points(levels, "mission", "boss")
+	written, ofWritten := prog.Points(levels, "tutorial", "exploration", "quiz")
+	fmt.Printf("Partition Studio · score %d%s\n", prog.Total(), badge)
+	fmt.Printf("  measured by runs %d/%d · written by you %d/%d\n\n", measured, ofMeasured, written, ofWritten)
 	for _, l := range levels {
 		fmt.Printf("Act %d · %s %s  (📖 %s)\n", l.Act, l.ID, l.Title, l.Book)
 		for _, q := range l.Quests {
@@ -204,9 +209,10 @@ func check(root string, levels []*quest.Level, l *quest.Level, q *quest.Quest, p
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	runner := &quest.Runner{
-		Root:    root,
-		Cluster: newCluster(),
-		Out:     os.Stdout,
+		Root:     root,
+		Cluster:  newCluster(),
+		Progress: prog,
+		Out:      os.Stdout,
 	}
 	r := prog.Record(q.ID)
 	passed, prepared, sli, err := runner.Check(ctx, l, q)

@@ -8,7 +8,7 @@
 
 Matchmaking wants everything the studio knows about a player next to the stream: 112 kilobytes of match history each. On the test system with fifty players the job was perfect. Tonight ten thousand come, and it dies after half a minute, comes back, and dies again. The code is right. It is the place where the state lives that is too small.
 
-In this level you change only `flink.yaml`: options that quest passes along with the job.
+In this level you change only `flink.yaml`: options that quest passes along with the job. The mission is about where the state lives, the boss fight about how it gets out of the machine and back.
 
 ## Core ideas
 

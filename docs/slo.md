@@ -22,6 +22,11 @@ Each level has an **SLA**: a promise Partition Studio made to another team. Each
 | `checkpoint_mb` | What a typical checkpoint uploaded (the median of the last five). Incremental checkpoints upload less than the state |
 | `checkpoint_seconds` | The slowest checkpoint |
 | `restarts` | How often the job restarted |
+| `failed_tests` | Unit tests of your job that fail. Part of every run of a job that has some |
+| `passed_tests` | Unit tests that pass, where writing them is part of the quest |
+| `finished` | Whether a job that should end did, by itself |
+| `wrong_dead_letters` | Records that are not events and are missing in the dead-letter topic, and records that do not belong there. Compared byte for byte |
+| `metric_peak` | The highest value that quest saw of a metric that your job reports itself |
 | `mismatched_rows`, `freshness_seconds` | For tables: rows that differ from the source, and how long the table took to catch up |
 
 ## Two kinds of output
@@ -32,3 +37,5 @@ Each level has an **SLA**: a promise Partition Studio made to another team. Each
 ## Points
 
 A quest's hints share the points between its full score and a quarter of it; later hints cost more. Your best score counts. Checks are free: run them as often as you like.
+
+`quest status` shows two sums. **Measured** are missions and boss fights: a run decided. **Written** are tutorials, explorations, and quizzes: quest checks that you wrote something, and for explorations that you played the runs they compare, but nobody can tell from here whether it is right. Each of them has a review that appears when you are done. Compare it with what you wrote; that is where these quests teach something.

@@ -21,7 +21,7 @@
 
 ## L15-4 Prediction
 
-> Three machines join while the job runs. What happens to its tasks and their state in the next ten seconds?
+> Three machines join while the job runs. What happens to its tasks and their state in the next ten seconds? And who reads the partitions that the topic gets later?
 
 ## L15-4 Retrospective
 

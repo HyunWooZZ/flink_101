@@ -8,6 +8,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,11 +22,13 @@ import studio.testkit.MiniJob;
  */
 class MatchTiersTest {
     private HttpServer service;
+    private ExecutorService threads;
 
     @BeforeEach
     void startService() throws Exception {
         service = HttpServer.create(new InetSocketAddress("localhost", 0), 1000);
-        service.setExecutor(Executors.newCachedThreadPool());
+        threads = Executors.newCachedThreadPool();
+        service.setExecutor(threads);
         service.createContext("/players/", x -> {
             sleep(50);
             byte[] body = "{\"tier\":\"gold\"}".getBytes(StandardCharsets.UTF_8);
@@ -39,6 +42,7 @@ class MatchTiersTest {
     @AfterEach
     void stopService() {
         service.stop(0);
+        threads.shutdownNow(); // stop() leaves the executor to whoever made it
     }
 
     private static void sleep(long ms) {

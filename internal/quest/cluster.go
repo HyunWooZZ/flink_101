@@ -82,27 +82,53 @@ func (c *Cluster) ResetTopic(ctx context.Context, t TopicSpec) error {
 		if err != nil {
 			return fmt.Errorf("create topic %s: %w", t.Name, err)
 		}
-		return c.waitLeaders(ctx, adm, t.Name, deadline)
+		// For a moment the broker can still answer with the topic that was
+		// just deleted. A client that reads that one sees the results of the
+		// run before, and never those of this one.
+		return c.waitTopic(ctx, adm, t.Name, deadline, func(d kadm.TopicDetail) bool { return d.ID == resp.ID })
 	}
 }
 
-func (c *Cluster) waitLeaders(ctx context.Context, adm *kadm.Client, topic string, deadline time.Time) error {
+// GrowTopic adds partitions to a topic until it has n.
+func (c *Cluster) GrowTopic(ctx context.Context, topic string, n int) error {
+	adm, done, err := c.admin()
+	if err != nil {
+		return err
+	}
+	defer done()
+	resp, err := adm.UpdatePartitions(ctx, n, topic)
+	if err != nil {
+		return err
+	}
+	if err := resp.Error(); err != nil {
+		return err
+	}
+	return c.waitTopic(ctx, adm, topic, time.Now().Add(30*time.Second), func(d kadm.TopicDetail) bool { return len(d.Partitions) == n })
+}
+
+// waitTopic waits until the broker knows the topic as it should be, with a
+// leader for each partition.
+func (c *Cluster) waitTopic(ctx context.Context, adm *kadm.Client, topic string, deadline time.Time, right func(kadm.TopicDetail) bool) error {
 	for {
 		md, err := adm.Metadata(ctx, topic)
-		if err == nil && len(md.Topics[topic].Partitions) > 0 {
-			ready := true
-			for _, p := range md.Topics[topic].Partitions {
-				ready = ready && p.Err == nil && p.Leader >= 0
-			}
-			if ready {
-				return nil
-			}
+		if err == nil && usable(md.Topics[topic]) && right(md.Topics[topic]) {
+			return nil
 		}
 		if time.Now().After(deadline) {
-			return fmt.Errorf("topic %s has no leaders: %v", topic, err)
+			return fmt.Errorf("topic %s is not ready: %v", topic, err)
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
+}
+
+// usable reports whether every partition of a topic has a leader.
+func usable(d kadm.TopicDetail) bool {
+	for _, p := range d.Partitions {
+		if p.Err != nil || p.Leader < 0 {
+			return false
+		}
+	}
+	return len(d.Partitions) > 0
 }
 
 // NodeIP is the address pods reach this machine at.
@@ -145,6 +171,9 @@ func (c *Cluster) podAt(ctx context.Context, ip string) (string, error) {
 
 const (
 	jobManager = "app=flink,component=jobmanager"
+	// defaultTaskManagers is how many the session cluster has when no run
+	// says otherwise (k8s/flink.yaml).
+	defaultTaskManagers = 2
 )
 
 // ScaleTaskManagers sets how many TaskManagers the session cluster has.

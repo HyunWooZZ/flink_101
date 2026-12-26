@@ -83,3 +83,11 @@ func TestCompareDelete(t *testing.T) {
 		t.Errorf("a deleted key is gone: got %+v", rep)
 	}
 }
+
+// TestColumnsKeepBigNumbers: a float64 has no room for every Java long.
+func TestColumnsKeepBigNumbers(t *testing.T) {
+	got, err := columns([]byte(`{"fingerprint":-2358108022140746495,"events":3.0}`))
+	if err != nil || got["fingerprint"] != "-2358108022140746495" || got["events"] != "3" {
+		t.Errorf("got %v, %v", got, err)
+	}
+}

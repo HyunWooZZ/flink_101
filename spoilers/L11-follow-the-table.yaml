@@ -19,12 +19,27 @@ L11-2:
     apply the notes. That is cheap to write and costs the readers more with every commit, until
     a compaction cleans up.
 
+L11-3:
+  review: |
+    Each commit leaves a snapshot, and up to one data file and one delete file per writer. With two
+    writers and a commit every ten seconds, that is up to 8,640 snapshots and 17,000 files of each
+    kind a day, most of them tiny, and every reader has to apply the deletes. So a copy like this needs a
+    second job that merges files and expires snapshots, and it is part of the price. Flink CDC
+    directly: seconds behind, one more reader of the log, the fewest parts. Debezium and Kafka: the
+    same freshness, more to run, and the changes are there for everybody and for replays. A nightly
+    export: a day behind, one heavy query, and nothing to run by day. If a day old is good enough, take it.
+
 L11-4:
   hints:
-    - "The first crash comes 8 seconds into the changes. Is there a checkpoint by then?"
-    - "The snapshot is read in chunks, and finished chunks are part of the checkpoint. How short must the interval be, and what does a shorter one cost the table?"
-    - "Five seconds is a fair answer here. In production you would rather take a minute and a compaction job; the SLA decides."
+    - "level_stats is an aggregation over a table that changes. Write the query first, without thinking about crashes: one row per level. Which column is its key?"
+    - "The sink must replace a level's row when a player comes or goes, and delete it when the last one leaves. L11-2 has the two settings a table needs for that."
+    - "One script, two INSERT INTO statements, the same players_source: quest runs them as one job, so there is one slot. https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/dev/table/sql/insert/#insert-into-multiple-tables"
+    - "CREATE TABLE lake.studio.level_stats (level INT, players BIGINT, coins BIGINT, PRIMARY KEY (level) NOT ENFORCED) with the options of players, and SELECT level, COUNT(*), SUM(coins) FROM players_source GROUP BY level. If the tables are right and late, look at the checkpoint interval: a few seconds are fair here."
   review: |
+    A player who goes up a level changes two rows of level_stats. The source says so with an old and a
+    new row, GROUP BY takes the one back and adds the other, and the upsert finds the row by its level.
+    Because both INSERTs are one job, they see the same changes and commit with the same
+    checkpoint. Two jobs would need two slots, and could disagree for as long as one of them is behind.
     The incremental snapshot makes the crash cheap: finished chunks are not read again. The offset
     in the log is part of the checkpoint too, and the database keeps the log from there on, because
     the replication slot tells it to.

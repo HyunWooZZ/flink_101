@@ -32,6 +32,12 @@ The sink writes files all the time and commits them when a checkpoint is complet
 
 Every commit leaves data files, delete files, and a snapshot. A commit every ten seconds is 8,640 snapshots a day, and readers must merge more and more small files. Somebody has to rewrite files and expire snapshots; Iceberg's Flink module can do it in the same job (table maintenance), or a separate job does. Whoever does it must keep the newest snapshot that the job wrote: there the job finds which checkpoint it committed last.
 
+### 5. One reader, two tables
+
+Every job that follows the log needs a slot of its own, and the database keeps the log for the slowest of them. So one reader should feed every table that you make from it. A script may have several `INSERT INTO` statements: quest puts them into one job (in the SQL client you would write `EXECUTE STATEMENT SET BEGIN ... END;`), and the planner reads a table once that several of them use. One checkpoint then commits all of them.
+
+An aggregation over a table that changes takes rows back. When a player goes from level 3 to level 4, the source says `-U` with the old row and `+U` with the new one, and `GROUP BY level` answers with a smaller sum for level 3 and a bigger one for level 4. When the last player leaves a level, its row goes (`-D`). The sink must be able to replace and delete, by the key of the **result**.
+
 ## Quests
 
 `quest show` is the brief for each quest: the traffic, the steps, where the code is, and the SLOs. Below is only what a terminal shows badly: commands, longer reading, and tables.
@@ -75,6 +81,10 @@ SELECT content, COUNT(*), SUM(record_count) FROM lake.studio.`players$all_files`
 | Flink CDC to Iceberg | | | |
 | Debezium to Kafka, then to Iceberg | | | |
 | nightly export | | | |
+
+### 💀 L11-4 Crash in the snapshot
+
+If a single player differs in the end and everything else is right, play it again before you search your script. In about one of twenty plays in CI, a change that a player went through in the first second of the copy did not arrive in the table, with a script that was right in all the others. We have not found the cause.
 
 ## What changed since the book
 

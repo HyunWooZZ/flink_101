@@ -10,14 +10,88 @@ sla: |
   own jobs: finance, players, rewards, and the community team are all watching.
 
 quests:
+  - id: L16-5
+    type: mission
+    title: "Before the doors open: a blank page"
+    points: 100
+    goal: |
+      One job is missing, and nobody has started it. A player who wins three matches in a row gets a
+      badge, and then the count starts again. Write the whole job in levels/L16-the-raid/badges: the
+      build file, the source, the clock, the state, both sinks, a metric, and unit tests. Use
+      studio.GameEvent and studio.Json, and nothing of studio.Studio. The guide has the rules, the
+      program's arguments, and a checklist.
+    read: ["2. A job from an empty directory"]
+    predict: ["L16-5 Prediction"]
+    run:
+      program: levels/L16-the-raid/badges
+      blank: true
+      topic: {name: game.events, partitions: 4}
+      output: {name: studio.badges, partitions: 2}
+      dead_letters: {name: studio.dead_letters, partitions: 1}
+      metric: dead_letters
+      parallelism: 2
+      events: 45000
+      rate: 500
+      seed: 165
+      players: 1000
+      poison_ratio: 0.02
+      duplicate_ratio: 0.05
+      late_ratio: 0.2
+      late_max_delay_ms: 2000
+      timeout: 110s
+      drain_timeout: 60s
+      truth: badges
+      mode: upsert
+      grace: 10s
+    chaos:
+      - at: 40s
+        action: kill_taskmanager
+    slos:
+      - sli: missing_results
+        op: "<="
+        target: 0
+        unit: badges
+        why: Players count their wins themselves.
+      - sli: unexpected_results
+        op: "<="
+        target: 0
+        unit: badges
+        why: A badge cannot be taken back.
+      - sli: wrong_results
+        op: "<="
+        target: 0
+        unit: badges
+        why: The badge goes to the player who won.
+      - sli: wrong_dead_letters
+        op: "<="
+        target: 0
+        unit: records
+        why: What the job cannot read is somebody else's bug, and they need the bytes to find it.
+      - sli: metric_peak
+        op: ">="
+        target: 1
+        unit: records
+        why: A topic of broken records wakes nobody. An alert on a number does.
+      - sli: passed_tests
+        op: ">="
+        target: 1
+        unit: tests
+        why: The next person who changes this job has only your tests to tell them what it must do.
+      - sli: result_delay_seconds
+        op: "<="
+        target: 40
+        unit: s
+        why: A badge belongs to the evening on which it was won, crash included.
+
   - id: L16-1
     type: boss
     title: "Wave 1: the sale"
     points: 60
     goal: |
       Your receipts job from L6, on the biggest sale of the year: one and a half times the purchases,
-      events that are sent twice by nobody but written twice by any mistake, a crash in the first ten
-      seconds, a JobManager that dies in the middle, and two more crashes. One purchase, one receipt.
+      some of them sent twice, a crash in the first ten seconds, a JobManager that dies in the middle,
+      and two more crashes. When all of that is over, the platform team doubles the topic's
+      partitions. One purchase, one receipt.
     read: ["1. Before you start"]
     predict: ["L16-1 Prediction"]
     run:
@@ -25,10 +99,11 @@ quests:
       topic: {name: game.events, partitions: 4}
       output: {name: studio.receipts, partitions: 2}
       parallelism: 2
-      events: 120000
+      events: 162000
       rate: 1200
       seed: 161
-      timeout: 130s
+      duplicate_ratio: 0.05
+      timeout: 170s
       drain_timeout: 120s
       truth: receipts
       mode: append
@@ -41,6 +116,9 @@ quests:
         action: kill_taskmanager
       - at: 88s
         action: kill_taskmanager
+      - at: 115s
+        action: grow_topic
+        count: 8
     slos:
       - sli: missing_results
         op: "<="
@@ -65,7 +143,8 @@ quests:
     goal: |
       Your tiers job from L9. The profile service was not built for tonight: it becomes slow and drops
       requests, a TaskManager crashes while hundreds of answers are on their way, and then the service
-      has a second bad moment.
+      has a second bad moment. One player in 25 has deleted their account but still finishes matches:
+      the service answers 404 for them, and always will. Their row says unknown.
     read: ["1. Before you start"]
     predict: ["L16-2 Prediction"]
     run:
@@ -80,7 +159,7 @@ quests:
       drain_timeout: 90s
       truth: enriched
       mode: upsert
-      service: {latency: 50ms}
+      service: {latency: 50ms, deleted: true}
     chaos:
       - at: 15s
         action: set_service
@@ -122,8 +201,9 @@ quests:
     title: "Wave 3: the final"
     points: 60
     goal: |
-      Your ledger job from L13. Three players get nine of ten events, the traffic doubles twice, and
-      both a TaskManager and the JobManager crash.
+      Your ledger job from L13, fingerprint included. Three players get nine of ten events, the
+      traffic doubles and then grows by half again, both a TaskManager and the JobManager crash, and
+      the bots' servers send one event in twenty twice.
     read: ["1. Before you start"]
     predict: ["L16-3 Prediction"]
     run:
@@ -134,9 +214,10 @@ quests:
       events: 160000
       rate: 800
       seed: 163
+      duplicate_ratio: 0.05
       timeout: 140s
       drain_timeout: 90s
-      truth: player_events
+      truth: player_ledger
       mode: upsert
     chaos:
       - at: 15s
@@ -159,7 +240,7 @@ quests:
         op: "<="
         target: 0
         unit: players
-        why: Every event counts, tonight more than ever.
+        why: Every event counts, tonight more than ever, and every one of them once.
       - sli: result_delay_seconds
         op: "<="
         target: 60
@@ -173,5 +254,5 @@ quests:
     goal: |
       Write what you would hand over to the next engineer: a page about the platform you built, one
       decision with its alternatives, and a postmortem of tonight's worst minute that blames nobody.
-    read: ["2. What to write down"]
+    read: ["3. What to write down"]
     answer: ["L16-4 Architecture", "L16-4 Decision", "L16-4 Postmortem"]

@@ -1,6 +1,6 @@
 K3D_VERSION := v5.9.0
 
-.PHONY: tools up down status operator lakehouse flink-sql build test
+.PHONY: tools up down status operator lakehouse stop clean-images flink-sql build test
 
 ## tools: install k3d if missing (kubectl comes with the dev container)
 tools:
@@ -28,6 +28,14 @@ operator:
 ## lakehouse: start PostgreSQL and the Iceberg catalog, and give Flink CDC and Iceberg (L11)
 lakehouse:
 	scripts/cluster.sh start lakehouse
+
+## stop: stop a component to free its memory: make stop C=lakehouse (or operator)
+stop:
+	scripts/cluster.sh stop $(C)
+
+## clean-images: delete the images the lab built (after make down)
+clean-images:
+	scripts/cluster.sh clean-images
 
 ## flink-sql: open Flink's SQL client in the lab, with the Kafka connector
 flink-sql:

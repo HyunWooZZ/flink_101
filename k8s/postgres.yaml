@@ -27,8 +27,9 @@ spec:
       containers:
         - name: postgres
           image: postgres:17.12-alpine
-          # Logical replication is off by default; CDC needs it.
-          args: ["-c", "wal_level=logical", "-c", "max_connections=200"]
+          # Logical replication is off by default; CDC needs it. A slot that
+          # nobody reads from may keep half of the volume's log, not all of it.
+          args: ["-c", "wal_level=logical", "-c", "max_slot_wal_keep_size=512MB", "-c", "max_connections=200"]
           env:
             - {name: POSTGRES_DB, value: studio}
             - {name: POSTGRES_USER, value: studio}

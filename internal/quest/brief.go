@@ -1,8 +1,6 @@
 package quest
 
 import (
-	"bufio"
-	"encoding/json"
 	"fmt"
 	"io/fs"
 	"os"
@@ -127,6 +125,15 @@ func Brief(root string, l *Level, q *Quest, rec *QuestRecord, full bool) (string
 			b.WriteString(wrap("     why: ", "     ", s.Why) + "\n")
 		}
 	}
+	if q.Run.hasTests(root) {
+		b.WriteString(wrap("   ", "   ", fmt.Sprintf("%s (%s)", testsSLO.Plain(), testsSLO)) + "\n")
+		if full {
+			b.WriteString(wrap("     why: ", "     ", testsSLO.Why) + "\n")
+		}
+	}
+	if c := q.Compare; c != nil {
+		fmt.Fprintf(&b, "   You played %s\n", c.want(l, q))
+	}
 	if len(q.Answer) > 0 {
 		fmt.Fprintf(&b, "   %s\n", answersNeeded(q))
 	}
@@ -179,7 +186,7 @@ func Brief(root string, l *Level, q *Quest, rec *QuestRecord, full bool) (string
 				}
 			}
 			alsoUsed(&b, q)
-		case actChange:
+		case actChange, actNew:
 			next("%s", a)
 			for _, at := range at {
 				b.WriteString(wrap("      ", "      ", at) + "\n")
@@ -187,6 +194,8 @@ func Brief(root string, l *Level, q *Quest, rec *QuestRecord, full bool) (string
 			alsoUsed(&b, q)
 		case actCommands:
 			next("%s", a)
+		case actPlay:
+			next("%s: quest check %s", a, q.Compare.Quest)
 		case actCheck, actAgain:
 			next("%s: quest check %s", a, q.ID)
 		case actCompare:
@@ -241,7 +250,9 @@ const (
 	actPredict  act = "Predict"
 	actSteps    act = "Change your code, one step at a time"
 	actChange   act = "Change your code"
+	actNew      act = "Write the whole job; quest builds what is in this new directory"
 	actCommands act = "Run the guide's commands and watch what happens"
+	actPlay     act = "Play the runs to compare"
 	actWrite    act = "Write"
 	actCheck    act = "Check"
 	actAgain    act = "Check again"
@@ -262,10 +273,15 @@ func (q *Quest) acts(code bool) []act {
 	switch {
 	case len(q.Steps) > 0:
 		out = append(out, actSteps)
+	case q.Run != nil && q.Run.Blank:
+		out = append(out, actNew)
 	case code:
 		out = append(out, actChange)
 	case q.Type == "tutorial":
 		out = append(out, actCommands)
+	}
+	if q.Compare != nil {
+		out = append(out, actPlay)
 	}
 	check := actCheck
 	switch {
@@ -290,6 +306,29 @@ func alsoUsed(b *strings.Builder, q *Quest) {
 			fmt.Fprintf(b, "      The run also uses %s\n", f)
 		}
 	}
+}
+
+// hasTests reports whether one of the run's programs has unit tests.
+func (r *Run) hasTests(root string) bool {
+	if r == nil {
+		return false
+	}
+	for _, p := range []string{r.Program, r.Upgrade} {
+		if p == "" {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(root, p, "src", "test")); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+func times(n int) string {
+	if n == 1 {
+		return "once"
+	}
+	return fmt.Sprintf("%d times", n)
 }
 
 // answersNeeded says which NOTES.md sections must be written to pass.
@@ -341,6 +380,11 @@ var plainSLOs = map[string]string{
 	"restarts":                 "The job restarts {n}× at most",
 	"mismatched_rows":          "Every row of the table is exactly right",
 	"freshness_seconds":        "The table is at most {n} s behind",
+	"finished":                 "The job ends by itself when its work is done",
+	"wrong_dead_letters":       "Every record that is not an event is in the dead-letter topic as it came, and nothing else",
+	"metric_peak":              "The job reports the metric, and it counts",
+	"failed_tests":             "The job's unit tests pass",
+	"passed_tests":             "The job has {n} or more unit tests that pass",
 }
 
 // Plain says in plain words what the SLO asks for.
@@ -370,7 +414,7 @@ func Advice(root string, l *Level, q *Quest, sli map[string]float64) (string, er
 	}
 	var b strings.Builder
 	if len(q.Steps) == 0 {
-		if m := missed(append([]SLO{completedSLO}, q.SLOs...)); len(m) > 0 {
+		if m := missed(q.graded(sli)); len(m) > 0 {
 			b.WriteString("\n🎯 Missed\n")
 			for _, s := range m {
 				if s.SLI == completedSLO.SLI {
@@ -391,6 +435,10 @@ func Advice(root string, l *Level, q *Quest, sli map[string]float64) (string, er
 	// a consumer that reads nothing duplicates nothing either.
 	shared := missed(append([]SLO{completedSLO}, q.sharedSLOs()...))
 	b.WriteString("\n🪜 Steps\n")
+	// Unit tests may need a later step, so they do not cast doubt on a step.
+	if v, ok := sli[testsSLO.SLI]; ok && !testsSLO.Met(v) {
+		fmt.Fprintf(&b, "   ❌ unit tests: %s\n", testsSLO.measured(sli))
+	}
 	for _, s := range shared {
 		fmt.Fprintf(&b, "   ❌ in every step: %s\n", s.measured(sli))
 	}
@@ -424,7 +472,12 @@ func Advice(root string, l *Level, q *Quest, sli map[string]float64) (string, er
 // took a hint for, or, once that is passed, the next one not passed yet. It
 // is nil when every quest is passed.
 func Current(levels []*Level, p *Progress) (*Level, *Quest) {
-	last := p.lastQuest()
+	last := ""
+	for _, e := range p.history() {
+		if e.Quest != "" {
+			last = e.Quest
+		}
+	}
 	var firstL *Level
 	var firstQ *Quest
 	after := false
@@ -444,23 +497,6 @@ func Current(levels []*Level, p *Progress) (*Level, *Quest) {
 		}
 	}
 	return firstL, firstQ
-}
-
-// lastQuest returns the quest of the newest event in history.jsonl.
-func (p *Progress) lastQuest() string {
-	f, err := os.Open(filepath.Join(filepath.Dir(p.path), "history.jsonl"))
-	if err != nil {
-		return ""
-	}
-	defer f.Close()
-	last := ""
-	for sc := bufio.NewScanner(f); sc.Scan(); {
-		var e Event
-		if json.Unmarshal(sc.Bytes(), &e) == nil && e.Quest != "" {
-			last = e.Quest
-		}
-	}
-	return last
 }
 
 // sharedSLOs are the SLOs no step claims: they must hold in every step.
@@ -497,6 +533,9 @@ func runFacts(r *Run) []string {
 		f = append(f, fmt.Sprintf("%s rows, %s changes at %s/s", thousands(int64(r.Players)), thousands(int64(r.Changes)), thousands(int64(r.Rate))))
 	case r.Events > 0:
 		f = append(f, fmt.Sprintf("%s events at %s/s", thousands(r.Events), thousands(int64(r.Rate))))
+	}
+	if r.Kind == "backfill" {
+		f = append(f, "all of them before your job starts")
 	}
 	if r.DuplicateRatio > 0 {
 		f = append(f, percent(r.DuplicateRatio)+" delivered twice")

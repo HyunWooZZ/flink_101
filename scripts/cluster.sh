@@ -7,6 +7,12 @@
 #   scripts/cluster.sh start <component>
 #                              start a component that only some levels need
 #                              (they list it under `needs:` in level.yaml)
+#   scripts/cluster.sh stop <component>
+#                              stop its pods to free their memory; its data
+#                              stays, and start brings it back
+#   scripts/cluster.sh clean-images
+#                              delete the images the lab built from this
+#                              machine's Docker
 #   scripts/cluster.sh app-image <jar> <name>
 #                              build an application image with a job's jar in
 #                              it and load it into the cluster (L12)
@@ -41,7 +47,7 @@ up() {
     k3d cluster start "$CLUSTER" --wait
   fi
   wait_for_api
-  kubectl get namespace "$NS" >/dev/null 2>&1 || kubectl create namespace "$NS"
+  make_namespace
 
   kubectl_apply -f "$ROOT/k8s/rustfs.yaml" -f "$ROOT/k8s/kafka.yaml"
   echo "Waiting for storage and Kafka (the first start downloads images)..."
@@ -57,6 +63,20 @@ up() {
   wait_for_url http://localhost:30881/config
   echo "Flink is ready: http://localhost:30881"
   echo "Kafka is ready: localhost:30092 (for jobs: kafka:9092)"
+}
+
+# make_namespace creates the namespace. k3s can restart its API server once
+# more right after it was ready, so one refused connection means nothing.
+make_namespace() {
+  local attempt
+  for attempt in 1 2 3 4 5; do
+    kubectl get namespace "$NS" >/dev/null 2>&1 && return 0
+    kubectl create namespace "$NS" && return 0
+    echo "creating the namespace failed (attempt $attempt); waiting for the API server" >&2
+    sleep 3
+    wait_for_api
+  done
+  return 1
 }
 
 # kubectl_apply applies manifests, retrying while the API server settles.
@@ -105,6 +125,33 @@ start() {
   esac
 }
 
+# stop frees the memory of a component's pods. The adaptive scheduler has none
+# of its own: `make down && make up` goes back to the default one.
+stop() {
+  case "${1:-}" in
+    operator)
+      # An application needs the operator to go away, so it goes first.
+      if k get crd flinkdeployments.flink.apache.org >/dev/null 2>&1; then
+        k delete flinkdeployment --all --timeout=120s
+      fi
+      k delete --ignore-not-found -f "$ROOT/k8s/app-rest.yaml"
+      scale_down flink-kubernetes-operator ;;
+    lakehouse) scale_down lakekeeper postgres ;;
+    *) echo "unknown component '${1:-}' (known: operator, lakehouse)" >&2; return 2 ;;
+  esac
+}
+
+scale_down() {
+  local name
+  for name in "$@"; do
+    if k get deployment "$name" >/dev/null 2>&1; then
+      k scale deployment "$name" --replicas=0
+    else
+      echo "$name is not installed"
+    fi
+  done
+}
+
 # start_operator installs the Flink Kubernetes Operator from the manifest
 # rendered into k8s/operator.yaml (scripts/render-operator.sh), without its
 # admission webhook: that one needs cert-manager, which the lab has no use for.
@@ -123,6 +170,7 @@ start_operator() {
       sleep 1
     done
   fi
+  k scale deployment flink-kubernetes-operator --replicas=1 >/dev/null # after a stop
   k rollout status deployment/flink-kubernetes-operator --timeout=300s
   echo "The Flink Kubernetes Operator $OPERATOR_VERSION is ready (FlinkDeployment resources in namespace $NS)"
 }
@@ -207,16 +255,25 @@ OPTIONS
 }
 
 # app_image builds the image of an application cluster: Flink with the job's
-# jar in it.
-app_image() {
-  local jar="$1" name="$2" dir
+# jar in it. It runs in a subshell, whose trap also cleans up after a failure.
+app_image() (
+  jar="$1" name="$2"
   dir=$(mktemp -d)
+  trap 'rm -rf "$dir"' EXIT
   cp "$jar" "$dir/job.jar"
   # The label makes each version its own image, as a real release would be.
   printf 'FROM %s\nCOPY job.jar /opt/flink/usrlib/job.jar\nLABEL release=%s\n' "$FLINK_IMAGE" "$name" >"$dir/Dockerfile"
   docker build -q -t "$name" "$dir" >/dev/null
-  rm -rf "$dir"
   k3d image import "$name" -c "$CLUSTER" >/dev/null
+)
+
+# clean_images deletes what the lab built. `down` does not: the image of the
+# lakehouse takes a download of about 700 MB to build again.
+clean_images() {
+  local images
+  images=$(docker image ls --filter 'reference=flink-quest/*' --format '{{.Repository}}:{{.Tag}}')
+  if [[ -z "$images" ]]; then echo "no images to delete"; return; fi
+  xargs docker image rm <<<"$images"
 }
 
 # wait_for_url waits up to two minutes until url has answered three seconds
@@ -235,9 +292,13 @@ wait_for_url() {
 
 case "${1:-}" in
   up) up ;;
-  down) k3d cluster delete "$CLUSTER" ;;
+  down)
+    k3d cluster delete "$CLUSTER"
+    echo "The images that the lab built are still in Docker; 'make clean-images' deletes them" ;;
   status) k get deployment,statefulset,pods -o wide ;;
   start) start "${2:-}" ;;
+  stop) stop "${2:-}" ;;
   app-image) app_image "$2" "$3" ;;
-  *) echo "usage: $0 up|down|status|start <component>|app-image <jar> <name>" >&2; exit 2 ;;
+  clean-images) clean_images ;;
+  *) echo "usage: $0 up|down|status|start <component>|stop <component>|app-image <jar> <name>|clean-images" >&2; exit 2 ;;
 esac

@@ -70,6 +70,7 @@ quests:
       autoscaler, and through the REST API. Try the last one on the running job, and write down which one
       you would trust with launch night.
     read: ["3. The adaptive scheduler", "4. Who decides"]
+    compare: {quest: L15-2, runs: 1}
     answer: ["L15-3 Comparison"]
 
   - id: L15-4
@@ -78,9 +79,10 @@ quests:
     points: 50
     goal: |
       The evening starts with one TaskManager and 300 events per second. After 20 seconds the traffic
-      is four times that, and shortly after, the platform team adds three machines. The job must take
-      them on its own, catch up, and lose nothing.
-    read: ["2. The two numbers of parallelism", "3. The adaptive scheduler"]
+      is four times that, and shortly after, the platform team adds three machines. A minute into the
+      evening it also gives the topic four more partitions. The job must take all of it on its own,
+      catch up, and lose nothing.
+    read: ["2. The two numbers of parallelism", "3. The adaptive scheduler", "5. When the topic grows"]
     predict: ["L15-4 Prediction"]
     answer: ["L15-4 Retrospective"]
     run:
@@ -102,6 +104,9 @@ quests:
       - at: 25s
         action: scale_taskmanagers
         count: 4
+      - at: 60s
+        action: grow_topic
+        count: 12
     slos:
       - sli: missing_results
         op: "<="
@@ -112,7 +117,7 @@ quests:
         op: "<="
         target: 0
         unit: players
-        why: Growing must not cost a single event.
+        why: Growing must not cost a single event, whether it is the job that grows or the topic.
       - sli: restored_from_checkpoint
         op: ">="
         target: 1

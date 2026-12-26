@@ -1,12 +1,14 @@
 package quest
 
 import (
+	"bufio"
 	"encoding/json"
 	"errors"
 	"io/fs"
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 )
 
@@ -158,6 +160,56 @@ type Event struct {
 	SLI    map[string]float64 `json:"sli,omitempty"`
 	// For hints: which hint was revealed.
 	Hint int `json:"hint,omitempty"`
+}
+
+// history returns the events of history.jsonl, oldest first.
+func (p *Progress) history() []Event {
+	f, err := os.Open(filepath.Join(filepath.Dir(p.path), "history.jsonl"))
+	if err != nil {
+		return nil // nothing was logged yet
+	}
+	defer f.Close()
+	var out []Event
+	for sc := bufio.NewScanner(f); sc.Scan(); {
+		var e Event
+		if json.Unmarshal(sc.Bytes(), &e) == nil {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// runs counts the checks of a quest that got as far as a grade: all of them,
+// or only those after its first pass.
+func (p *Progress) runs(quest string, all bool) int {
+	n, passed := 0, all
+	for _, e := range p.history() {
+		if e.Kind != "check" || e.Quest != quest || e.SLI == nil {
+			continue
+		}
+		n++
+		if e.Result == "pass" && !passed {
+			n, passed = 0, true
+		}
+	}
+	if !passed {
+		return 0
+	}
+	return n
+}
+
+// Points adds up the scores of the quests of the given types, and what they
+// are worth.
+func (p *Progress) Points(levels []*Level, types ...string) (score, of int) {
+	for _, l := range levels {
+		for _, q := range l.Quests {
+			if slices.Contains(types, q.Type) {
+				score += p.Record(q.ID).Score
+				of += q.Points
+			}
+		}
+	}
+	return score, of
 }
 
 // Log appends e to history.jsonl next to progress.json.

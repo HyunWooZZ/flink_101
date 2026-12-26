@@ -8,6 +8,7 @@ import org.apache.flink.connector.kafka.sink.KafkaRecordSerializationSchema;
 import org.apache.flink.connector.kafka.sink.KafkaSink;
 import org.apache.flink.connector.kafka.sink.KafkaSinkBuilder;
 import org.apache.flink.connector.kafka.source.KafkaSource;
+import org.apache.flink.connector.kafka.source.KafkaSourceBuilder;
 import org.apache.flink.connector.kafka.source.enumerator.initializer.OffsetsInitializer;
 import org.apache.flink.metrics.Counter;
 import org.apache.flink.util.ParameterTool;
@@ -23,13 +24,17 @@ public final class Studio {
 
     /** Reads the game events of {@code --input} from the beginning. Unreadable records are skipped and counted. */
     public static KafkaSource<GameEvent> events(ParameterTool args) {
+        return eventsBuilder(args).build();
+    }
+
+    /** {@link #events}, for jobs that change how the source reads. */
+    public static KafkaSourceBuilder<GameEvent> eventsBuilder(ParameterTool args) {
         return KafkaSource.<GameEvent>builder()
                 .setBootstrapServers(args.getRequired("brokers"))
                 .setTopics(args.getRequired("input"))
                 .setGroupId(args.get("group", "quest"))
                 .setStartingOffsets(OffsetsInitializer.earliest())
-                .setValueOnlyDeserializer(new JsonSchema<>(GameEvent.class, Json::event))
-                .build();
+                .setValueOnlyDeserializer(new JsonSchema<>(GameEvent.class, Json::event));
     }
 
     /**
@@ -43,6 +48,20 @@ public final class Studio {
                 .setGroupId(args.get("group", "quest") + "-rules")
                 .setStartingOffsets(OffsetsInitializer.earliest())
                 .setValueOnlyDeserializer(new JsonSchema<>(Rule.class, Json::rule))
+                .build();
+    }
+
+    /**
+     * Reads the players' tiers from {@code --profiles}, from the beginning, and waits for changes.
+     * Unreadable ones are skipped and counted.
+     */
+    public static KafkaSource<Profile> profiles(ParameterTool args) {
+        return KafkaSource.<Profile>builder()
+                .setBootstrapServers(args.getRequired("brokers"))
+                .setTopics(args.getRequired("profiles"))
+                .setGroupId(args.get("group", "quest") + "-profiles")
+                .setStartingOffsets(OffsetsInitializer.earliest())
+                .setValueOnlyDeserializer(new JsonSchema<>(Profile.class, Json::profile))
                 .build();
     }
 
@@ -69,6 +88,22 @@ public final class Studio {
      */
     public static void slowWrite(long micros) {
         java.util.concurrent.locks.LockSupport.parkNanos(micros * 1000);
+    }
+
+    /** What {@link #fingerprint} costs. */
+    static final long FINGERPRINT_MICROS = 1_200;
+
+    /**
+     * An event's part of its player's fingerprint, which is the sum of all of them. Takes its time,
+     * and needs nothing but the event: any task can do it.
+     */
+    public static long fingerprint(GameEvent e) {
+        slowWrite(FINGERPRINT_MICROS);
+        long hash = 0xcbf29ce484222325L; // FNV-1a, 64 bits
+        for (byte b : e.eventId.getBytes(java.nio.charset.StandardCharsets.UTF_8)) {
+            hash = (hash ^ (b & 0xff)) * 0x100000001b3L;
+        }
+        return hash;
     }
 
     /**

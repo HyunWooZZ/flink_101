@@ -2,7 +2,6 @@
 -- quest runs this script as one job.
 
 -- TODO(L11-2): the job reads, and nothing is ever committed.
--- TODO(L11-4): and where does it go on after a crash?
 
 -- Reads the whole table first, then its changes from the database's log.
 CREATE TABLE players_source (
@@ -45,3 +44,7 @@ CREATE TABLE IF NOT EXISTS lake.studio.players (
 
 INSERT INTO lake.studio.players
 SELECT player_id, level, coins FROM players_source;
+
+-- TODO(L11-4): game design wants lake.studio.level_stats as well: level INT,
+-- players BIGINT, coins BIGINT. When a player moves up a level, which rows of
+-- that table change?

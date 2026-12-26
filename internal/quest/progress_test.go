@@ -133,3 +133,50 @@ func TestLogAppendsHistory(t *testing.T) {
 		t.Errorf("last event = %+v", last)
 	}
 }
+
+// TestRunsToCompare: a comparison needs runs beyond the ones it took to pass.
+func TestRunsToCompare(t *testing.T) {
+	p, err := LoadProgress(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(quest, result string, sli map[string]float64) {
+		if err := p.Log(Event{Kind: "check", Quest: quest, Result: result, SLI: sli}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	measured := map[string]float64{"completed": 1}
+	check("L2-2", "fail", measured)
+	if n := p.runs("L2-2", false); n != 0 {
+		t.Errorf("before the first pass: %d runs", n)
+	}
+	check("L2-2", "pass", measured)
+	check("L2-2", "fail", measured)
+	check("L2-2", "fail", nil) // did not compile
+	check("L2-4", "fail", measured)
+	check("L2-2", "pass", measured)
+	if n := p.runs("L2-2", false); n != 2 {
+		t.Errorf("after the first pass: %d runs, want 2", n)
+	}
+	if n := p.runs("L2-2", true); n != 4 {
+		t.Errorf("all: %d runs, want 4", n)
+	}
+}
+
+// TestPoints: what a run measured and what the learner wrote are added up
+// apart from each other.
+func TestPoints(t *testing.T) {
+	p, err := LoadProgress(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	levels := []*Level{{Quests: []Quest{{ID: "a", Type: "mission", Points: 30}, {ID: "b", Type: "quiz", Points: 10}, {ID: "c", Type: "boss", Points: 50}}}}
+	p.Record("a").Pass(30, 3)
+	p.Record("b").Pass(10, 0)
+	if score, of := p.Points(levels, "mission", "boss"); score != 30 || of != 80 {
+		t.Errorf("measured %d of %d", score, of)
+	}
+	if score, of := p.Points(levels, "quiz"); score != 10 || of != 10 {
+		t.Errorf("written %d of %d", score, of)
+	}
+}
