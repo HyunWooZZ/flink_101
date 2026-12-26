@@ -57,7 +57,7 @@ scripts/verify-level.sh L5-survive-the-crash L5-4    # the same, in a Codespace 
 
 On any other branch, CI takes the solutions from the branch `solutions-<branch>` if there is one, so a level and its solution can change together before either is merged.
 
-A push to `main` plays the levels it can affect (`scripts/ci-levels.sh`). `[skip levels]` in the commit message plays none.
+A push to `main` plays the levels it can affect (`scripts/ci-levels.sh`), but none if its pull request was up to date with `main` and passed with the same files (`scripts/ci-plan.sh`). `[skip levels]` in the commit message plays none.
 
 ## A new kind of quest
 
