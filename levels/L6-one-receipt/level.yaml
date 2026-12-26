@@ -117,6 +117,11 @@ quests:
         target: 0
         unit: receipts
         why: Two receipts look like two charges, and the player does not care which system said it twice.
+      - sli: completed_checkpoints
+        op: ">="
+        target: 6
+        unit: checkpoints
+        why: A receipt is visible when its checkpoint is complete, so checkpoints must come often. Flink takes the first one at a random moment within the interval; a long interval only meets the 40 seconds by luck.
       - sli: result_delay_seconds
         op: "<="
         target: 40
