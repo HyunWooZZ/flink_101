@@ -41,10 +41,13 @@ func (r *Runner) runCDC(ctx context.Context, q *Quest) (bool, map[string]float64
 	if err := p.fl.CancelAll(ctx); err != nil {
 		return false, nil, fmt.Errorf("%w (is the lab up? `make up`)", err)
 	}
-	if err := r.Cluster.ScaleTaskManagers(ctx, 2); err != nil {
+	if err := p.fl.DeleteJars(ctx); err != nil {
 		return false, nil, err
 	}
-	if err := p.waitTaskManagers(ctx, 2); err != nil {
+	if err := r.Cluster.ScaleTaskManagers(ctx, defaultTaskManagers); err != nil {
+		return false, nil, err
+	}
+	if err := p.waitTaskManagers(ctx, defaultTaskManagers); err != nil {
 		return false, nil, err
 	}
 	conn, err := pgx.Connect(ctx, dsn)
@@ -70,7 +73,13 @@ func (r *Runner) runCDC(ctx context.Context, q *Quest) (bool, map[string]float64
 		}
 	}
 
-	defer p.cleanUp(context.WithoutCancel(ctx))
+	defer func() {
+		ctx := context.WithoutCancel(ctx)
+		p.cleanUp(ctx)
+		if err := releaseSlot(ctx); err != nil {
+			r.printf("⚠️  %v\n", err)
+		}
+	}()
 	if ok, err := p.submit(ctx, jar, ""); !ok || err != nil {
 		return false, nil, err
 	}
@@ -205,8 +214,23 @@ func perLevel(players map[string]map[string]string) map[string]map[string]string
 	return out
 }
 
-func resetPlayers(ctx context.Context, conn *pgx.Conn, run *Run) error {
-	// A slot of an earlier attempt goes only once nobody reads from it.
+// releaseSlot drops the run's slot when its job is gone: PostgreSQL keeps the
+// log for a slot, whether or not somebody still reads from it. It connects
+// anew, because an interrupted run closes its own connection.
+func releaseSlot(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
+	defer cancel()
+	conn, err := pgx.Connect(ctx, dsn)
+	if err != nil {
+		return fmt.Errorf("replication slot %s may still be there: %w", cdcSlot, err)
+	}
+	defer conn.Close(ctx)
+	return dropSlots(ctx, conn)
+}
+
+// dropSlots drops the slots that nobody reads from, and waits until the run's
+// is one of them.
+func dropSlots(ctx context.Context, conn *pgx.Conn) error {
 	err := waitFor(ctx, time.Minute, func() (bool, error) {
 		_, err := conn.Exec(ctx, "SELECT pg_drop_replication_slot(slot_name) FROM pg_replication_slots WHERE NOT active")
 		if err != nil {
@@ -219,6 +243,13 @@ func resetPlayers(ctx context.Context, conn *pgx.Conn, run *Run) error {
 	if err != nil {
 		return fmt.Errorf("replication slot %s is still in use: %w", cdcSlot, err)
 	}
+	return nil
+}
+
+func resetPlayers(ctx context.Context, conn *pgx.Conn, run *Run) error {
+	if err := dropSlots(ctx, conn); err != nil {
+		return err
+	}
 	for _, stmt := range []string{
 		"DROP TABLE IF EXISTS players",
 		`CREATE TABLE players (player_id text PRIMARY KEY, level int NOT NULL, coins bigint NOT NULL)`,
@@ -228,7 +259,7 @@ func resetPlayers(ctx context.Context, conn *pgx.Conn, run *Run) error {
 			return err
 		}
 	}
-	_, err = conn.Exec(ctx, `INSERT INTO players SELECT 'p' || lpad(i::text, 7, '0'), 1, 0 FROM generate_series(0, $1::int - 1) i`, run.Players)
+	_, err := conn.Exec(ctx, `INSERT INTO players SELECT 'p' || lpad(i::text, 7, '0'), 1, 0 FROM generate_series(0, $1::int - 1) i`, run.Players)
 	return err
 }
 
