@@ -3,8 +3,9 @@
 # pass. Reference solutions live on the `solutions` branch so they stay out of
 # the learner's way.
 #
-# Only levels a change can affect are played (scripts/ci-levels.sh). To play
-# some by hand: gh workflow run levels.yml -f levels=L5,L6
+# Only levels a change can affect are played (scripts/ci-levels.sh), and a push
+# to main plays none that its pull request has just played (scripts/ci-plan.sh).
+# To play some by hand: gh workflow run levels.yml -f levels=L5,L6
 name: levels
 
 on:
@@ -30,6 +31,10 @@ permissions:
 jobs:
   plan:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read        # earlier runs' results (scripts/ci-plan.sh)
+      pull-requests: read  # the pull request that a push to main merged
     outputs:
       jobs: ${{ steps.pick.outputs.jobs }}
     steps:
@@ -42,17 +47,15 @@ jobs:
           EVENT: ${{ github.event_name }}
           INPUT: ${{ inputs.levels }}
           QUESTS: ${{ inputs.quests }}
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
           # A commit message with [skip levels] plays none (drafts in bulk).
           MESSAGE: ${{ github.event.head_commit.message }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "$EVENT" = workflow_dispatch ]; then
-            levels=$(scripts/ci-levels.sh --list "$INPUT")
-          elif [[ "$MESSAGE" == *"[skip levels]"* ]]; then
-            levels='[]'
-          else
-            levels=$(scripts/ci-levels.sh "$BASE" HEAD)
-          fi
+          levels=$(scripts/ci-plan.sh)
           echo "jobs=$(scripts/ci-shards.sh "$QUESTS" <<<"$levels")" >> "$GITHUB_OUTPUT"
           echo "### Levels to play: \`$levels\`" >> "$GITHUB_STEP_SUMMARY"
 
